@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url"
 import type { Settings } from "./settings"
 import { PLUGIN_VERSION } from "./version"
 
-export type BinarySource = "configured" | "path" | "wheel" | "pypi"
+export type BinarySource = "configured" | "path" | "wheel"
 
 export type GameBinary = {
   command: string
@@ -142,8 +142,8 @@ function uvPrefix(
 /**
  * Locate the game executable. Order: an explicit command, the
  * `opencode-snake-game` console script, then the wheel bundled with the plugin
- * through `uv tool run`, then the PyPI package through uv. A missing game is a
- * normal, reportable state; it never throws.
+ * through `uv tool run`. A missing game is a normal, reportable state; it never
+ * throws.
  */
 export function resolveBinary(
   settings: Pick<Settings, "command">,
@@ -187,36 +187,32 @@ export function resolveBinary(
   }
 
   if (uv !== undefined) {
-    const prefix = uvPrefix(uv, constraints)
     if (wheel !== undefined) {
       return {
         ok: true,
         binary: {
           command: uv,
-          argsPrefix: [...prefix, "--from", wheel, BINARY_NAME],
+          argsPrefix: [
+            ...uvPrefix(uv, constraints),
+            "--from",
+            wheel,
+            BINARY_NAME,
+          ],
           source: "wheel",
         },
       }
     }
     return {
-      ok: true,
-      binary: {
-        command: uv,
-        argsPrefix: [
-          ...prefix,
-          "--from",
-          `opencode-snake-game==${version}`,
-          BINARY_NAME,
-        ],
-        source: "pypi",
-      },
+      ok: false,
+      reason:
+        "the bundled game wheel was not found. Reinstall the plugin or run `bun run build`; you can also set the command in /snake-game.",
     }
   }
 
   return {
     ok: false,
     reason:
-      "the game and uv were not found. Install uv so the plugin can run its bundled game, run `uv tool install opencode-snake-game`, or set the command in /snake-game.",
+      "the game and uv were not found. Install uv so the plugin can run its bundled game, or set the command in /snake-game.",
   }
 }
 

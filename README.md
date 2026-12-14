@@ -3,7 +3,6 @@
 [![GitHub Tag](https://img.shields.io/github/v/tag/hugobatista/opencode-snake-game?logo=github&label=latest)](https://go.hugobatista.com/gh/opencode-snake-game/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/hugobatista/opencode-snake-game/ci.yml?label=CI)](https://go.hugobatista.com/gh/opencode-snake-game/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/opencode-snake-game.svg)](https://www.npmjs.com/package/opencode-snake-game)
-[![PyPI - Version](https://img.shields.io/pypi/v/opencode-snake-game.svg)](https://pypi.org/project/opencode-snake-game)
 [![Renovate](https://img.shields.io/badge/renovate-enabled-brightgreen?logo=renovatebot)](https://docs.renovatebot.com)
 [![Check my other OpenCode addons](https://img.shields.io/badge/Check_my_other-OpenCode_addons-1f6feb?logo=opencode&logoColor=white)](https://github.com/stars/hugobatista/lists/my-opencode-addons)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -66,12 +65,13 @@ Manual alternative:
 }
 ```
 
-Optional standalone CLI:
+Optional standalone CLI (from source, or from the wheel attached to a GitHub
+release):
 
 ```sh
-uv tool install opencode-snake-game
-opencode-snake-game
-# or: pipx install opencode-snake-game
+cd game
+uv sync --group dev
+uv run opencode-snake-game
 ```
 
 Keep the package in `opencode.json(c)`, not only in `cli.json`: the TUI part
@@ -153,9 +153,9 @@ unloads or the watchdog fires.
 The game is a Python wheel bundled inside the npm package. The plugin resolves
 `opencode-snake-game` on PATH, or the command configured in `/snake-game`;
 otherwise it runs the bundled wheel through `uv tool run`, pinned to Python
-3.13 and the versions in `constraints.txt`. The PyPI package is a fallback for
-development and a standalone CLI. A missing uv, Python or wheel is reported in
-**Diagnostics** and **Status**, never thrown.
+3.13 and the versions in `constraints.txt`. The plugin is npm-only; there is no
+PyPI package. A missing uv, Python or wheel is reported in **Diagnostics** and
+**Status**, never thrown.
 
 The game takes an exclusive lock in `$XDG_RUNTIME_DIR`, so two OpenCode servers
 cannot open two overlays. On Linux it also asks the kernel to terminate the
@@ -166,8 +166,8 @@ game if the server dies, and it enforces a maximum lifetime as a last resort.
 - **The game does not open.** Run `/snake-game` → **Diagnostics**. It checks
   uv, Python, the bundled wheel, the display and the plugin configuration. If
   uv is missing, install it from <https://docs.astral.sh/uv/>. If the bundled
-  wheel is missing, reinstall the plugin or run `uv tool install
-  opencode-snake-game` and set **Game command** to its absolute path.
+  wheel is missing, reinstall the plugin or run `bun run build`; you can also
+  set **Game command** to an executable built from `game/`.
 - **First start is slow.** uv downloads `pygame`/`typer` and, if needed, a
   managed Python 3.13 into its cache. Later starts use the cache.
 - **No transparency / no click-through.** The window uses XShape on X11. On
@@ -180,7 +180,8 @@ game if the server dies, and it enforces a maximum lifetime as a last resort.
 ## Upgrading from `opensnake` (the old V1 project)
 
 The old `opensnake` PyPI project and GitHub repository are deprecated. They
-used the V1 plugin API and a separate daemon.
+used the V1 plugin API and a separate daemon. This project is distributed on
+npm only; each GitHub release also attaches the Python wheel as an asset.
 
 1. Remove the legacy plugin file created by `opensnake install`:
    `rm ~/.config/opencode/plugins/opensnake.ts`.
@@ -197,7 +198,8 @@ opencode plugin remove opencode-snake-game
 
 Settings remain in the server's plugin storage. Reset them first for a clean
 slate. Removing the package does not leave a game process behind: the plugin
-stops it on unload. The Python game stays installed until you remove it:
+stops it on unload. If you installed the standalone CLI from a release wheel,
+remove it separately:
 
 ```sh
 uv tool uninstall opencode-snake-game

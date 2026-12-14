@@ -160,9 +160,7 @@ export async function runDiagnostics(
   const resolved = resolve(settings)
   const uv = findUv(env)
   const uvResult = uv === undefined ? undefined : await exec(uv, ["--version"])
-  const needsUv =
-    resolved.ok &&
-    (resolved.binary.source === "wheel" || resolved.binary.source === "pypi")
+  const needsUv = resolved.ok && resolved.binary.source === "wheel"
   checks.push({
     id: "uv",
     label: "uv",
@@ -172,7 +170,7 @@ export async function runDiagnostics(
       uv === undefined
         ? needsUv
           ? "uv is required to run the bundled game wheel."
-          : "uv not found. The plugin cannot run its bundled game."
+          : "uv not found. The plugin cannot run its bundled game unless Game command is set."
         : `${firstLine(uvResult?.stdout || uvResult?.stderr || "")} (${uv})`,
   })
 
