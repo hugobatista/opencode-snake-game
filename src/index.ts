@@ -109,16 +109,32 @@ export function createPlugin(deps: PluginDeps = {}) {
         }
       }
 
-      function startForSession(): void {
+      async function refreshSettings(): Promise<Settings> {
+        try {
+          const stored = await ctx.storage.get(SETTINGS_KEY)
+          settings = sanitizeSettings(stored ?? settings)
+        } catch (cause) {
+          log(
+            "error",
+            "could not refresh settings",
+            cause instanceof Error ? cause.message : String(cause),
+          )
+        }
+        return settings
+      }
+
+      async function startForSession(): Promise<void> {
+        if (active.size === 0 || timedOut || manager.running) return
+        const current = await refreshSettings()
         if (
+          !current.enabled ||
           active.size === 0 ||
-          !settings.enabled ||
           timedOut ||
           manager.running
         ) {
           return
         }
-        manager.start(settings, "session")
+        manager.start(current, "session")
       }
 
       function markStarted(sessionID: string): void {
@@ -126,7 +142,7 @@ export function createPlugin(deps: PluginDeps = {}) {
         active.add(sessionID)
         if (wasEmpty) {
           timedOut = false
-          startForSession()
+          void startForSession()
         }
       }
 
@@ -138,7 +154,12 @@ export function createPlugin(deps: PluginDeps = {}) {
         }
       }
 
-      const watchdog = setInterval(() => {
+      async function watchdogTick(): Promise<void> {
+        const current = await refreshSettings()
+        if (!current.enabled) {
+          if (manager.running) manager.stop()
+          return
+        }
         if (timedOut) return
         if (active.size === 0) {
           if (manager.currentReason === "session") manager.stop()
@@ -146,16 +167,20 @@ export function createPlugin(deps: PluginDeps = {}) {
         }
         if (
           manager.currentReason === "session" &&
-          manager.runningForMs >= settings.timeoutSeconds * 1_000
+          manager.runningForMs >= current.timeoutSeconds * 1_000
         ) {
           timedOut = true
           log(
             "warn",
             "watchdog stopped the game after the timeout",
-            `${settings.timeoutSeconds}s`,
+            `${current.timeoutSeconds}s`,
           )
           manager.stop()
         }
+      }
+
+      const watchdog = setInterval(() => {
+        void watchdogTick()
       }, WATCHDOG_INTERVAL_MS)
       ;(watchdog as { unref?: () => void }).unref?.()
 
@@ -174,10 +199,8 @@ export function createPlugin(deps: PluginDeps = {}) {
               cause instanceof Error ? cause.message : String(cause),
             )
           })
-          if (!next.enabled && manager.currentReason === "session") {
-            manager.stop()
-          }
-          if (next.enabled) startForSession()
+          if (!next.enabled) manager.stop()
+          if (next.enabled) void startForSession()
           emitSettings?.(next)
           log("debug", "settings saved", JSON.stringify(next))
           return settingsEnvelope(settings)
@@ -187,7 +210,7 @@ export function createPlugin(deps: PluginDeps = {}) {
           settings = { ...DEFAULT_SETTINGS }
           await ctx.storage.remove(SETTINGS_KEY).catch(() => {})
           if (manager.currentReason === "session") manager.stop()
-          if (settings.enabled) startForSession()
+          if (settings.enabled) void startForSession()
           emitSettings?.(settings)
           log("debug", "settings reset")
           return settingsEnvelope(settings)
@@ -196,7 +219,8 @@ export function createPlugin(deps: PluginDeps = {}) {
         status: async () => status(),
 
         play: async () => {
-          manager.start(settings, "manual")
+          const current = await refreshSettings()
+          if (current.enabled) manager.start(current, "manual")
           return status()
         },
 

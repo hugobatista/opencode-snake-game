@@ -388,6 +388,39 @@ describe("manual control", () => {
     expect(harness.children[0]?.killed.length).toBe(0)
   })
 
+  test("does not start a manual game when disabled", async () => {
+    const harness = await init({
+      stored: { ...DEFAULT_SETTINGS, enabled: false },
+    })
+    const status = (await harness.rpc.play?.({})) as StatusResponse
+    expect(status.running).toBe(false)
+    expect(harness.spawns.length).toBe(0)
+  })
+
+  test("disabling stops a running manual game", async () => {
+    const harness = await init()
+    await harness.rpc.play?.({})
+    expect(harness.spawns.length).toBe(1)
+    await harness.rpc.set?.({
+      settings: { ...DEFAULT_SETTINGS, enabled: false },
+    })
+    await waitFor(() => harness.children[0]?.killed.length === 1)
+  })
+
+  test("re-reads enabled from storage before starting a session", async () => {
+    const harness = await init()
+    harness.storage.set("settings", {
+      ...DEFAULT_SETTINGS,
+      enabled: false,
+    })
+    harness.emit({
+      type: "session.execution.started",
+      data: { sessionID: "s1" },
+    })
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(harness.spawns.length).toBe(0)
+  })
+
   test("emits statusChanged when the game exits on its own", async () => {
     const harness = await init()
     await harness.rpc.play?.({})
