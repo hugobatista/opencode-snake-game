@@ -1,0 +1,114 @@
+[project]
+name = "opencode-snake-game"
+version = "0.1.0"
+description = "Transparent overlay snake game that plays while OpenCode is processing"
+readme = "README.md"
+license = "MIT"
+authors = [
+    { name = "Hugo Batista <code at hugobatista.com>" }
+]
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "pygame>=2.6,<3.0",
+    "typer>=0.12,<1.0",
+]
+
+[project.scripts]
+opencode-snake-game = "opencode_snake_game.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/hugobatista/opencode-snake-game"
+Repository = "https://github.com/hugobatista/opencode-snake-game"
+Issues = "https://github.com/hugobatista/opencode-snake-game/issues"
+PyPI = "https://pypi.org/project/opencode-snake-game/"
+
+[tool.uv]
+required-version = ">=0.11.18"
+exclude-newer = "5 days"
+
+[[tool.uv.index]]
+name = "pypi"
+url = "https://pypi.org/simple"
+explicit = true
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/opencode_snake_game"]
+
+[dependency-groups]
+lint = [
+    "mypy>=1.11.0",
+    "ruff>=0.6.0",
+]
+test = [
+    "pytest>=8.0.0",
+    "pytest-cov>=6.0.0",
+]
+packaging = [
+    "pyinstaller>=6.10,<7",
+]
+dev = [
+    { include-group = "lint" },
+    { include-group = "test" },
+]
+
+[tool.hatch.envs.default]
+type = "virtual"
+path = ".venv"
+
+[tool.hatch.envs.default.scripts]
+lint = "ruff check . --fix"
+format = "ruff format ."
+lint-check = "ruff check ."
+format-check = "ruff format --check ."
+test = "pytest"
+typecheck = "mypy"
+validate = ["lint", "format", "test", "typecheck"]
+check = ["lint-check", "format-check", "test", "typecheck"]
+
+[tool.pytest.ini_options]
+addopts = "--tb=short --strict-markers --cov --cov-report=term-missing"
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["src/opencode_snake_game"]
+omit = [
+    "*/__init__.py",
+    "*/__main__.py",
+    "*/cli.py",
+    "*/game/renderer.py",
+]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+fail_under = 80
+exclude_lines = [
+    "pragma: no cover",
+    "raise AssertionError",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+    "if TYPE_CHECKING:",
+]
+
+[tool.mypy]
+# python_version is omitted: mypy uses the interpreter selected by .python-version.
+strict = true
+incremental = false
+check_untyped_defs = true
+files = ["src"]
+exclude = ["tests/"]
+
+[tool.ruff]
+line-length = 80
+# target-version is omitted: Ruff infers it from requires-python.
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP"]
+
+[tool.ruff.format]
+quote-style = "double"

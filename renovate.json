@@ -1,0 +1,21 @@
+{
+  "extends": [
+    "github>hugobatista/renovate-orchestrator//presets/base",
+    "github>hugobatista/renovate-orchestrator//presets/major-automerge",
+    "github>hugobatista/renovate-orchestrator//presets/python"
+  ],
+  "packageRules": [
+    {
+      "description": "pygame does not support Python 3.14 yet",
+      "matchManagers": [
+        "pyenv"
+      ],
+      "allowedVersions": "<3.14"
+    },
+    {
+      "description": "Keep the Python project grouped under game/",
+      "matchFileNames": ["game/pyproject.toml", "game/uv.lock"],
+      "groupName": "python game dependencies"
+    }
+  ]
+}

@@ -1,0 +1,147 @@
+name: npm
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+run-name: ${{ github.ref_name }} -> npm ( ${{ github.run_attempt }} )
+
+jobs:
+
+  build:
+    name: build (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x64
+            os: ubuntu-latest
+          - platform: darwin-arm64
+            os: macos-14
+          - platform: darwin-x64
+            os: macos-13
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version-file: game/pyproject.toml
+          enable-cache: true
+
+      - name: Build the standalone binary
+        run: bash scripts/build-binary.sh "${{ matrix.platform }}"
+
+      - name: Upload the platform package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-${{ matrix.platform }}
+          path: packages/${{ matrix.platform }}
+          if-no-files-found: error
+
+  npm:
+    name: npm
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+
+    - name: Echo current date and time
+      id: datetime
+      run: |
+        echo "datetime: $(date '+%Y-%m-%d %H:%M:%S')"
+
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 1
+
+    - name: Set up Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: '24'
+
+    - name: Resolve host toolchain
+      id: host
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: bash scripts/host-bun.sh
+
+    - name: Set up Bun
+      uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      with:
+        bun-version: ${{ steps.host.outputs.bun }}
+
+    - name: Record toolchain
+      env:
+        OPENCODE_VERSION: ${{ steps.host.outputs.opencode }}
+      run: |
+        echo "OpenCode $OPENCODE_VERSION / Bun $(bun --version)" >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Install dependencies
+      run: bun install --frozen-lockfile
+
+    - name: Build the plugin
+      run: bun run build
+
+    - name: Download the platform packages
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      with:
+        path: artifacts
+
+    - name: Assemble the platform packages
+      run: |
+        for platform in linux-x64 darwin-arm64 darwin-x64; do
+          rm -rf "packages/$platform/bin"
+          mkdir -p "packages/$platform/bin"
+          cp "artifacts/package-$platform/bin/opencode-snake-game" \
+            "packages/$platform/bin/opencode-snake-game"
+          chmod +x "packages/$platform/bin/opencode-snake-game"
+        done
+
+    - name: Get version
+      id: get_version
+      run: |
+        version=$(node -p "require('./package.json').version")
+        if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "Invalid version: $version" >&2
+          exit 1
+        fi
+        printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+
+    - name: Check the versions
+      run: bun run scripts/sync-versions.ts --check
+
+    - name: Add the platform optional dependencies
+      run: bun run scripts/prepare-publish.ts
+
+    # Let npm OIDC trusted publishing take over instead of a stale token.
+    - name: Strip _authToken from npmrc
+      run: |
+        npmrc="${NPM_CONFIG_USERCONFIG:-$HOME/.npmrc}"
+        if [ -f "$npmrc" ]; then
+          sed -i '/_authToken/d' "$npmrc"
+        fi
+
+    - name: Publish the platform packages
+      run: |
+        for platform in linux-x64 darwin-arm64 darwin-x64; do
+          npm publish "./packages/$platform" --provenance --access public
+        done
+      env:
+        NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
+
+    - name: Publish the plugin package
+      run: npm publish --provenance --access public
+      env:
+        NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}

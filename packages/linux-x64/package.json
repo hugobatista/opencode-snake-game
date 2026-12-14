@@ -1,0 +1,23 @@
+{
+  "name": "opencode-snake-game-linux-x64",
+  "version": "0.1.0",
+  "description": "Bundled opencode-snake-game binary for Linux x64",
+  "license": "MIT",
+  "author": {
+    "name": "Hugo Batista",
+    "url": "https://github.com/hugobatista"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hugobatista/opencode-snake-game.git"
+  },
+  "os": ["linux"],
+  "cpu": ["x64"],
+  "files": ["bin"],
+  "bin": {
+    "opencode-snake-game": "bin/opencode-snake-game"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

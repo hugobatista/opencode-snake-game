@@ -1,0 +1,73 @@
+{
+  "name": "opencode-snake-game",
+  "version": "0.1.0",
+  "description": "OpenCode plugin: a transparent snake game overlay while the agent works.",
+  "type": "module",
+  "license": "MIT",
+  "author": {
+    "name": "Hugo Batista",
+    "url": "https://github.com/hugobatista"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hugobatista/opencode-snake-game.git"
+  },
+  "homepage": "https://github.com/hugobatista/opencode-snake-game#readme",
+  "bugs": {
+    "url": "https://github.com/hugobatista/opencode-snake-game/issues"
+  },
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "snake",
+    "game",
+    "overlay",
+    "productivity"
+  ],
+  "engines": {
+    "opencode": ">=2.4.4"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./tui": {
+      "types": "./dist/tui.d.ts",
+      "import": "./dist/tui.js",
+      "default": "./dist/tui.js"
+    }
+  },
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "bun node_modules/typescript/lib/tsc.js --noEmit",
+    "check:host": "bash scripts/check-host.sh",
+    "check:package": "bun run scripts/check-package.ts",
+    "check:tarball": "bun run scripts/check-tarball.ts",
+    "build": "bun run scripts/build.ts",
+    "build:binary": "bash scripts/build-binary.sh",
+    "sync:versions": "bun run scripts/sync-versions.ts",
+    "prepare:publish": "bun run scripts/prepare-publish.ts",
+    "prepublishOnly": "bun run typecheck && bun test && bun run build && bun run check:package && bun run check:tarball"
+  },
+  "peerDependencies": {
+    "@opencode/plugin": ">=2.4.4",
+    "solid-js": ">=1.9.12"
+  },
+  "devDependencies": {
+    "@opencode/plugin": "2.4.4",
+    "@types/bun": "^1.4.5",
+    "@types/node": "^26.6.11",
+    "solid-js": "1.9.20",
+    "typescript": "^7.0.0"
+  }
+}
