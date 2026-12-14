@@ -63,8 +63,10 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy
    `bun run sync:versions` to update `game/pyproject.toml` and `__version__`.
 2. Run `bun run typecheck && bun test && bun run build && bun run check:package`
    and the Python checks in `game/`.
-3. Trigger `create_draft_release` → creates `release/vX.Y.Z` + a draft release.
-4. Publishing the draft triggers `npm` and `pypi`.
+3. On the first release only, bootstrap npm and PyPI with a temporary token and
+   then configure trusted publishing (see CONTRIBUTING).
+4. Trigger `create_draft_release` → creates `release/vX.Y.Z` + a draft release.
+5. Publishing the draft triggers `npm` and `pypi`.
 
 Never publish to npm or PyPI, or create a release tag, without explicit
 authorization.

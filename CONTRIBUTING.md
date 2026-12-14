@@ -74,6 +74,20 @@ cd game && uv run pytest && uv run mypy && uv run ruff format --check .
 Inspect the pack list (`dist/`, `README.md`, `LICENSE` only). Scan for secrets
 before `npm publish`.
 
+### First publish
+
+The release workflows use trusted publishing. Bootstrap each registry once
+before the first automated release:
+
+- **npm:** build, run `npm publish --access public` with a temporary token, then
+  configure the trusted publisher for `npm.yml` on npmjs.com and remove the
+  token.
+- **PyPI:** `cd game && uv build && uv publish` with a temporary token, then
+  configure the trusted publisher for `pypi.yml` on PyPI.
+
+After both registries have the package, publishing a GitHub draft runs the
+workflows without long-lived tokens.
+
 ## Response time
 
 Reviews may take a few days depending on availability. A PR without a response
