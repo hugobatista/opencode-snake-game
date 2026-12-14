@@ -63,7 +63,7 @@ CI reads the Bun version embedded in the latest stable OpenCode release.
 ```sh
 bun install
 bun run typecheck
-bun run build
+bun run build            # includes dist/python wheel; requires uv
 bun test
 bun run check:package
 bun run check:tarball
@@ -71,8 +71,17 @@ bun run scripts/sync-versions.ts --check
 cd game && uv run pytest && uv run mypy && uv run ruff format --check .
 ```
 
-Inspect the pack list (`dist/`, `README.md`, `LICENSE` only). Scan for secrets
-before `npm publish`.
+Inspect the pack list (`dist/`, the `dist/python` wheel and constraints,
+`README.md`, `LICENSE` only). Scan for secrets before `npm publish`.
+
+To test the bundled wheel exactly as the plugin runs it:
+
+```sh
+uv tool run --python 3.13 \
+  --constraints dist/python/constraints.txt \
+  --from dist/python/opencode_snake_game-<version>-py3-none-any.whl \
+  opencode-snake-game --version
+```
 
 ### First publish
 

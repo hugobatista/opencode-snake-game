@@ -28,10 +28,11 @@ We just like the tool and hate waiting.*
   session (including subagents) is idle.
 - **Overlay:** transparent on X11/XWayland (XShape) and macOS (NSWindow), with
   the desktop visible and clickable outside the game elements.
-- **Python game:** install the standalone game from PyPI, then add the plugin.
+- **Python game:** the npm package carries the game wheel; `uv` runs it with a
+  compatible Python, so there is no separate game install.
 - **TUI and Desktop settings:** `/snake-game` in the terminal and **Settings →
   Snake game** in OpenCode Desktop edit the same server-stored settings.
-- **Diagnostics:** one command checks Python, the game executable, the display
+- **Diagnostics:** one command checks uv, Python, the bundled wheel, the display
   and the plugin configuration.
 - **Safe:** one instance at a time, a watchdog for lost idle events, and the
   game exits when the server does.
@@ -40,26 +41,21 @@ We just like the tool and hate waiting.*
 ## Requirements
 
 - **OpenCode 2.4.4 or newer.** The plugin uses the V2 plugin API.
-- **Python 3.12 or 3.13** with `uv` (recommended) or `pip`.
+- **uv.** The plugin uses it to run the bundled game with Python 3.13. uv can
+  download a managed Python when none is installed.
 - **Linux with X11 or XWayland, or macOS.** Windows is not supported (the
   renderer has no transparent-window backend).
 - **Bun** for development only.
 
 ## Install
 
-Install the game first:
-
-```sh
-uv tool install opencode-snake-game
-# or: pipx install opencode-snake-game
-# or: pip install --user opencode-snake-game
-```
-
-Then add the plugin:
-
 ```sh
 opencode plugin add opencode-snake-game
 ```
+
+The npm package includes the game wheel and a constraints file. On the first
+game start, uv downloads `pygame`/`typer` and, if needed, a managed Python 3.13
+into its cache. Later starts use the cache.
 
 Manual alternative:
 
@@ -68,6 +64,14 @@ Manual alternative:
   "$schema": "https://opencode.ai/config.json",
   "plugins": ["opencode-snake-game"]
 }
+```
+
+Optional standalone CLI:
+
+```sh
+uv tool install opencode-snake-game
+opencode-snake-game
+# or: pipx install opencode-snake-game
 ```
 
 Keep the package in `opencode.json(c)`, not only in `cli.json`: the TUI part
@@ -116,7 +120,8 @@ Run** in Desktop, checks in one step:
 
 - the platform and display (`DISPLAY`, `WAYLAND_DISPLAY`);
 - Python 3.12/3.13 on `PATH` (or `uv` managing it) and its version;
-- the game executable and its `--version` output;
+- `uv` and its version;
+- the bundled game wheel and its `--version` output;
 - the installed plugin version;
 - the debug log path.
 
@@ -145,10 +150,12 @@ session, including a subagent, is busy. The game is started with the settings as
 CLI flags and killed with `SIGTERM` when the last session ends, the plugin
 unloads or the watchdog fires.
 
-The game is a Python package published on PyPI; the plugin resolves
-`opencode-snake-game` on PATH, or the command configured in `/snake-game`. It
-never bundles a Python runtime. A missing executable or Python installation is
-reported in **Diagnostics** and **Status**, never thrown.
+The game is a Python wheel bundled inside the npm package. The plugin resolves
+`opencode-snake-game` on PATH, or the command configured in `/snake-game`;
+otherwise it runs the bundled wheel through `uv tool run`, pinned to Python
+3.13 and the versions in `constraints.txt`. The PyPI package is a fallback for
+development and a standalone CLI. A missing uv, Python or wheel is reported in
+**Diagnostics** and **Status**, never thrown.
 
 The game takes an exclusive lock in `$XDG_RUNTIME_DIR`, so two OpenCode servers
 cannot open two overlays. On Linux it also asks the kernel to terminate the
@@ -157,9 +164,12 @@ game if the server dies, and it enforces a maximum lifetime as a last resort.
 ## Troubleshooting
 
 - **The game does not open.** Run `/snake-game` → **Diagnostics**. It checks
-  Python, the game executable, the display and the plugin configuration. If the
-  executable is missing, run `uv tool install opencode-snake-game` or set
-  **Game command** to its absolute path.
+  uv, Python, the bundled wheel, the display and the plugin configuration. If
+  uv is missing, install it from <https://docs.astral.sh/uv/>. If the bundled
+  wheel is missing, reinstall the plugin or run `uv tool install
+  opencode-snake-game` and set **Game command** to its absolute path.
+- **First start is slow.** uv downloads `pygame`/`typer` and, if needed, a
+  managed Python 3.13 into its cache. Later starts use the cache.
 - **No transparency / no click-through.** The window uses XShape on X11. On
   Wayland the game only works through XWayland; without it, the window has no
   per-element transparency.
@@ -199,7 +209,8 @@ uv tool uninstall opencode-snake-game
 bun install
 bun run typecheck
 bun test
-bun run build            # dist/index.js + dist/tui.js + dist/rpc.js + dist/gui-experimental.cjs
+bun run build            # dist + GUI + dist/python wheel; requires uv
+bun run build:ts         # TypeScript/GUI only, no uv
 bun run check:package
 bun run check:tarball
 ```
@@ -230,6 +241,7 @@ resolves `.` (server) and `./tui`. Point **Game command** in `/snake-game` at
 - `src/debug-section.tsx` — Desktop Debug section.
 - `game/src/opencode_snake_game/` — engine, renderer, CLI and single-instance lock.
 - `scripts/` — build, version sync and host-toolchain helpers.
+- `dist/python/` — bundled game wheel and constraints generated by `bun run build`.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the release checklist.
 

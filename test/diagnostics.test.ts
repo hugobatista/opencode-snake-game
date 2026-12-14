@@ -5,7 +5,11 @@ import type { ResolveResult } from "../src/game"
 
 const GAME: ResolveResult = {
   ok: true,
-  binary: { command: "/usr/bin/opencode-snake-game", source: "path" },
+  binary: {
+    command: "/usr/bin/opencode-snake-game",
+    argsPrefix: [],
+    source: "path",
+  },
 }
 
 function execOk(command: string): ExecResult {
@@ -39,6 +43,7 @@ describe("runDiagnostics", () => {
       "platform",
       "display",
       "python",
+      "uv",
       "game",
       "game-version",
       "plugin",
@@ -69,6 +74,40 @@ describe("runDiagnostics", () => {
       status: "ok",
       details: "uv 0.13.13 (/usr/bin/uv); Python is managed by uv",
     })
+  })
+
+  test("passes the uv prefix when validating the game", async () => {
+    const calls: string[][] = []
+    await runDiagnostics(DEFAULT_SETTINGS, {
+      ...baseDeps(),
+      resolve: () => ({
+        ok: true,
+        binary: {
+          command: "/usr/bin/uv",
+          argsPrefix: [
+            "tool",
+            "run",
+            "--from",
+            "/pkg/game.whl",
+            "opencode-snake-game",
+          ],
+          source: "wheel",
+        },
+      }),
+      exec: async (command, args) => {
+        calls.push([command, ...args])
+        return execOk(command)
+      },
+    })
+    expect(
+      calls.some(
+        (call) =>
+          call[0] === "/usr/bin/uv" &&
+          call.includes("--from") &&
+          call.includes("/pkg/game.whl") &&
+          call.includes("--version"),
+      ),
+    ).toBe(true)
   })
 
   test("fails when the game executable is missing", async () => {

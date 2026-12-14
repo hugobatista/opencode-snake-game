@@ -60,6 +60,13 @@ for (const [name, entry] of Object.entries(pkg.exports ?? {})) {
   }
 }
 
+if (![...published].some((path) => path.startsWith("dist/python/") && path.endsWith(".whl"))) {
+  fail("the bundled game wheel is missing from the tarball")
+}
+if (!published.has("dist/python/constraints.txt")) {
+  fail("the Python constraints file is missing from the tarball")
+}
+
 console.log(
   `check:tarball ok · ${published.size} files · ${Object.keys(pkg.exports ?? {}).length} exports`,
 )

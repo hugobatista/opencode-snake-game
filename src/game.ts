@@ -1,11 +1,19 @@
-import { accessSync, constants } from "node:fs"
-import { delimiter, join } from "node:path"
+import {
+  accessSync,
+  constants,
+  existsSync,
+  readdirSync,
+} from "node:fs"
+import { basename, delimiter, dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
 import type { Settings } from "./settings"
+import { PLUGIN_VERSION } from "./version"
 
-export type BinarySource = "configured" | "path"
+export type BinarySource = "configured" | "path" | "wheel" | "pypi"
 
 export type GameBinary = {
   command: string
+  argsPrefix: readonly string[]
   source: BinarySource
 }
 
@@ -14,6 +22,7 @@ export type ResolveResult =
   | { ok: false; reason: string }
 
 export type GameChild = {
+  readonly pid?: number
   kill(signal?: NodeJS.Signals): boolean
   on(event: "error", listener: (error: Error) => void): void
   on(
@@ -32,9 +41,17 @@ export type ResolveDeps = {
   readonly env?: NodeJS.ProcessEnv
   /** Whether a path is an executable file. */
   readonly executable?: (path: string) => boolean
+  /** Resolved uv/uvx command; `null` disables the uv fallback. */
+  readonly uv?: string | null
+  /** Bundled wheel path; `null` disables the wheel fallback. */
+  readonly wheel?: string | null
+  /** Constraints file passed to uv; `null` disables it. */
+  readonly constraints?: string | null
+  readonly version?: string
 }
 
 const BINARY_NAME = "opencode-snake-game"
+const MODULE_DIR = dirname(fileURLToPath(import.meta.url))
 
 function executableExists(path: string): boolean {
   try {
@@ -85,9 +102,47 @@ function resolveConfigured(
   return findOnPath(command, env, executable)
 }
 
+/** Find the wheel shipped inside the npm package. */
+function findBundledWheel(version: string): string | undefined {
+  const directories = [
+    join(MODULE_DIR, "python"),
+    join(MODULE_DIR, "..", "dist", "python"),
+  ]
+  for (const directory of directories) {
+    try {
+      const wheels = readdirSync(directory)
+        .filter((file) => file.endsWith(".whl"))
+        .sort()
+      const exact = wheels.find((file) => file.includes(`-${version}-`))
+      if (exact !== undefined) return join(directory, exact)
+      if (wheels[0] !== undefined) return join(directory, wheels[0])
+    } catch {
+      // The directory is absent in a source checkout.
+    }
+  }
+  return undefined
+}
+
+function defaultConstraints(wheel: string | undefined): string | undefined {
+  if (wheel === undefined) return undefined
+  const path = join(dirname(wheel), "constraints.txt")
+  return existsSync(path) ? path : undefined
+}
+
+function uvPrefix(
+  uv: string,
+  constraints: string | undefined,
+): string[] {
+  const runner = basename(uv) === "uvx" ? [] : ["tool", "run"]
+  const constraintArgs =
+    constraints === undefined ? [] : ["--constraints", constraints]
+  return [...runner, "--python", "3.13", ...constraintArgs]
+}
+
 /**
- * Locate the game executable. Order: an explicit command, then
- * `opencode-snake-game` on PATH (the PyPI install). A missing binary is a
+ * Locate the game executable. Order: an explicit command, the
+ * `opencode-snake-game` console script, then the wheel bundled with the plugin
+ * through `uv tool run`, then the PyPI package through uv. A missing game is a
  * normal, reportable state; it never throws.
  */
 export function resolveBinary(
@@ -96,6 +151,17 @@ export function resolveBinary(
 ): ResolveResult {
   const env = deps.env ?? process.env
   const executable = deps.executable ?? executableExists
+  const version = deps.version ?? PLUGIN_VERSION
+  const wheel =
+    deps.wheel === null ? undefined : (deps.wheel ?? findBundledWheel(version))
+  const constraints =
+    deps.constraints === null
+      ? undefined
+      : (deps.constraints ?? defaultConstraints(wheel))
+  const uv =
+    deps.uv === null
+      ? undefined
+      : (deps.uv ?? findOnPath("uv", env) ?? findOnPath("uvx", env))
 
   const configured = settings.command.trim()
   if (configured !== "") {
@@ -106,18 +172,51 @@ export function resolveBinary(
         reason: `configured command not found or not executable: ${configured}`,
       }
     }
-    return { ok: true, binary: { command, source: "configured" } }
+    return {
+      ok: true,
+      binary: { command, argsPrefix: [], source: "configured" },
+    }
   }
 
   const onPath = findOnPath(BINARY_NAME, env, executable)
   if (onPath !== undefined) {
-    return { ok: true, binary: { command: onPath, source: "path" } }
+    return {
+      ok: true,
+      binary: { command: onPath, argsPrefix: [], source: "path" },
+    }
+  }
+
+  if (uv !== undefined) {
+    const prefix = uvPrefix(uv, constraints)
+    if (wheel !== undefined) {
+      return {
+        ok: true,
+        binary: {
+          command: uv,
+          argsPrefix: [...prefix, "--from", wheel, BINARY_NAME],
+          source: "wheel",
+        },
+      }
+    }
+    return {
+      ok: true,
+      binary: {
+        command: uv,
+        argsPrefix: [
+          ...prefix,
+          "--from",
+          `opencode-snake-game==${version}`,
+          BINARY_NAME,
+        ],
+        source: "pypi",
+      },
+    }
   }
 
   return {
     ok: false,
     reason:
-      "the game was not found. Run `uv tool install opencode-snake-game` or set the command in /snake-game.",
+      "the game and uv were not found. Install uv so the plugin can run its bundled game, run `uv tool install opencode-snake-game`, or set the command in /snake-game.",
   }
 }
 
@@ -142,6 +241,23 @@ export function buildArgs(settings: Settings): string[] {
 }
 
 export type GameReason = "session" | "manual"
+
+/** Signal the game's process group so a uv-launched Python child dies too. */
+function signalChild(child: GameChild, signal: NodeJS.Signals): void {
+  if (process.platform !== "win32" && typeof child.pid === "number") {
+    try {
+      process.kill(-child.pid, signal)
+      return
+    } catch {
+      // Fall back to signalling the direct child.
+    }
+  }
+  try {
+    child.kill(signal)
+  } catch {
+    // The process may have exited between the check and the signal.
+  }
+}
 
 export type GameManagerOptions = {
   readonly spawn: SpawnFn
@@ -205,10 +321,14 @@ export class GameManager {
 
     let child: GameChild
     try {
-      child = this.options.spawn(resolved.binary.command, buildArgs(settings), {
-        stdio: "ignore",
-        detached: false,
-      })
+      child = this.options.spawn(
+        resolved.binary.command,
+        [...resolved.binary.argsPrefix, ...buildArgs(settings)],
+        {
+          stdio: "ignore",
+          detached: true,
+        },
+      )
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause)
       this.error = message
@@ -249,17 +369,9 @@ export class GameManager {
     const child = this.child
     if (child === null) return
     this.clear(child)
-    try {
-      child.kill("SIGTERM")
-    } catch {
-      // The process may have exited between the check and the signal.
-    }
+    signalChild(child, "SIGTERM")
     const timer = setTimeout(() => {
-      try {
-        child.kill("SIGKILL")
-      } catch {
-        // Already gone.
-      }
+      signalChild(child, "SIGKILL")
     }, this.options.killTimeoutMs ?? 2_000)
     ;(timer as { unref?: () => void }).unref?.()
     this.options.log("debug", "game stopped")

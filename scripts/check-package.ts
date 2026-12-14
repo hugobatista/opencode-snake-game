@@ -3,11 +3,12 @@
  * Verifies that every export points at a file and that the desktop bundle only
  * requires modules the app provides.
  */
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs"
 import { join } from "node:path"
 
 const root = join(import.meta.dir, "..")
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
+  version?: string
   exports?: Record<string, unknown>
 }
 
@@ -48,6 +49,25 @@ for (const file of [
   if (!existsSync(join(root, file))) fail(`missing ${file}`)
 }
 
+const version = pkg.version
+if (version === undefined) fail("package.json has no version")
+const pythonDir = join(root, "dist", "python")
+const wheels = existsSync(pythonDir)
+  ? readdirSync(pythonDir).filter((file) => file.endsWith(".whl"))
+  : []
+if (wheels.length !== 1) {
+  fail(`expected one bundled wheel in dist/python, found ${wheels.length}`)
+}
+if (!wheels[0]?.includes(`-${version}-`)) {
+  fail(`the bundled wheel ${wheels[0]} does not match version ${version}`)
+}
+if (statSync(join(pythonDir, wheels[0] ?? "")).size === 0) {
+  fail("the bundled wheel is empty")
+}
+if (!existsSync(join(pythonDir, "constraints.txt"))) {
+  fail("missing dist/python/constraints.txt")
+}
+
 const gui = readFileSync(join(root, "dist", "gui-experimental.cjs"), "utf8")
 if (/\bimport\s*\(/.test(gui)) fail("the GUI bundle contains a dynamic import")
 
@@ -81,5 +101,5 @@ for (const name of required) {
 }
 
 console.log(
-  `check:package ok · ${Object.keys(pkg.exports ?? {}).length} exports · gui requires ${[...required].sort().join(", ")}`,
+  `check:package ok · ${Object.keys(pkg.exports ?? {}).length} exports · wheel ${wheels[0]} · gui requires ${[...required].sort().join(", ")}`,
 )

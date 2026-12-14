@@ -1,13 +1,14 @@
 // Build the npm entrypoints into a staging directory, then swap it into
 // `dist` in one rename. The running plugin service watches `dist`; deleting it
 // in place would make it observe missing entrypoints for the whole build.
-import { existsSync, renameSync, rmSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs"
 import { join } from "node:path"
 
 const root = join(import.meta.dir, "..")
 const dist = join(root, "dist")
 const staging = join(root, ".dist-build")
 const previous = join(root, ".dist-old")
+const tsOnly = process.argv.includes("--ts-only")
 
 if (!existsSync(dist) && existsSync(previous)) renameSync(previous, dist)
 
@@ -67,6 +68,57 @@ if (gui.exitCode !== 0) {
   process.exit(1)
 }
 
+if (!tsOnly) {
+  const pythonDir = join(staging, "python")
+  mkdirSync(pythonDir, { recursive: true })
+  const game = join(root, "game")
+
+  function runUv(args: string[]): void {
+    let result
+    try {
+      result = Bun.spawnSync(["uv", ...args], {
+        cwd: game,
+        stdio: ["ignore", "inherit", "inherit"],
+      })
+    } catch (error) {
+      console.error(
+        `uv is required to build the game wheel: ${error instanceof Error ? error.message : String(error)}`,
+      )
+      process.exit(1)
+    }
+    if (result.exitCode !== 0) {
+      console.error(`uv ${args.join(" ")} failed`)
+      process.exit(1)
+    }
+  }
+
+  runUv(["build", "--wheel", "--out-dir", pythonDir])
+  runUv([
+    "export",
+    "--frozen",
+    "--no-dev",
+    "--no-emit-project",
+    "--no-hashes",
+    "--no-annotate",
+    "--no-header",
+    "--output-file",
+    join(pythonDir, "constraints.txt"),
+  ])
+
+  const wheels = readdirSync(pythonDir).filter((file) => file.endsWith(".whl"))
+  if (wheels.length !== 1) {
+    console.error(`expected one wheel in ${pythonDir}, found ${wheels.length}`)
+    process.exit(1)
+  }
+  if (!existsSync(join(pythonDir, "constraints.txt"))) {
+    console.error("the Python constraints file was not written")
+    process.exit(1)
+  }
+  // uv writes a `.gitignore` containing `*` into the output directory; npm
+  // packlist honours it and would silently drop the wheel from the tarball.
+  rmSync(join(pythonDir, ".gitignore"), { force: true })
+}
+
 rmSync(previous, { recursive: true, force: true })
 try {
   if (existsSync(dist)) renameSync(dist, previous)
@@ -81,5 +133,7 @@ try {
 rmSync(previous, { recursive: true, force: true })
 
 console.log(
-  "built dist/index.js + dist/tui.js + dist/rpc.js + dist/gui-experimental.cjs + declarations",
+  tsOnly
+    ? "built dist/index.js + dist/tui.js + dist/rpc.js + dist/gui-experimental.cjs + declarations"
+    : "built dist/index.js + dist/tui.js + dist/rpc.js + dist/gui-experimental.cjs + dist/python + declarations",
 )

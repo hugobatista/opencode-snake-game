@@ -60,6 +60,7 @@
     "check:package": "bun run scripts/check-package.ts",
     "check:tarball": "bun run scripts/check-tarball.ts",
     "build": "bun run scripts/build.ts",
+    "build:ts": "bun run scripts/build.ts --ts-only",
     "build:gui": "bun node_modules/vite/bin/vite.js build",
     "dev:gui": "bun node_modules/vite/bin/vite.js build --watch",
     "sync:versions": "bun run scripts/sync-versions.ts",

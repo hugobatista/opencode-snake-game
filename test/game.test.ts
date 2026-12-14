@@ -97,7 +97,11 @@ describe("resolveBinary", () => {
     )
     expect(result).toEqual({
       ok: true,
-      binary: { command: "/opt/game", source: "configured" },
+      binary: {
+        command: "/opt/game",
+        argsPrefix: [],
+        source: "configured",
+      },
     })
   })
 
@@ -111,7 +115,11 @@ describe("resolveBinary", () => {
     )
     expect(result).toEqual({
       ok: true,
-      binary: { command: join("/opt", "game"), source: "configured" },
+      binary: {
+        command: join("/opt", "game"),
+        argsPrefix: [],
+        source: "configured",
+      },
     })
   })
 
@@ -136,6 +144,7 @@ describe("resolveBinary", () => {
       ok: true,
       binary: {
         command: join("/usr/local/bin", "opencode-snake-game"),
+        argsPrefix: [],
         source: "path",
       },
     })
@@ -152,7 +161,99 @@ describe("resolveBinary", () => {
     )
     expect(result).toEqual({
       ok: true,
-      binary: { command: binary, source: "path" },
+      binary: { command: binary, argsPrefix: [], source: "path" },
+    })
+  })
+
+  test("runs the bundled wheel through uv", () => {
+    const wheel =
+      "/pkg/dist/python/opencode_snake_game-0.1.0-py3-none-any.whl"
+    const constraints = "/pkg/dist/python/constraints.txt"
+    const result = resolveBinary(
+      { command: "" },
+      {
+        env: { PATH: "" },
+        executable: () => false,
+        uv: "/usr/bin/uv",
+        wheel,
+        constraints,
+      },
+    )
+    expect(result).toEqual({
+      ok: true,
+      binary: {
+        command: "/usr/bin/uv",
+        argsPrefix: [
+          "tool",
+          "run",
+          "--python",
+          "3.13",
+          "--constraints",
+          constraints,
+          "--from",
+          wheel,
+          "opencode-snake-game",
+        ],
+        source: "wheel",
+      },
+    })
+  })
+
+  test("falls back to the PyPI package through uv", () => {
+    const result = resolveBinary(
+      { command: "" },
+      {
+        env: { PATH: "" },
+        executable: () => false,
+        uv: "/usr/bin/uv",
+        wheel: null,
+        constraints: null,
+        version: "0.1.0",
+      },
+    )
+    expect(result).toEqual({
+      ok: true,
+      binary: {
+        command: "/usr/bin/uv",
+        argsPrefix: [
+          "tool",
+          "run",
+          "--python",
+          "3.13",
+          "--from",
+          "opencode-snake-game==0.1.0",
+          "opencode-snake-game",
+        ],
+        source: "pypi",
+      },
+    })
+  })
+
+  test("supports the uvx alias", () => {
+    const result = resolveBinary(
+      { command: "" },
+      {
+        env: { PATH: "" },
+        executable: () => false,
+        uv: "/usr/bin/uvx",
+        wheel: null,
+        constraints: null,
+        version: "0.1.0",
+      },
+    )
+    expect(result).toMatchObject({
+      ok: true,
+      binary: {
+        command: "/usr/bin/uvx",
+        argsPrefix: [
+          "--python",
+          "3.13",
+          "--from",
+          "opencode-snake-game==0.1.0",
+          "opencode-snake-game",
+        ],
+        source: "pypi",
+      },
     })
   })
 
@@ -162,6 +263,8 @@ describe("resolveBinary", () => {
       {
         env: { PATH: "/usr/bin" },
         executable: () => false,
+        uv: null,
+        wheel: null,
       },
     )
     expect(result.ok).toBe(false)
@@ -183,7 +286,11 @@ describe("GameManager", () => {
         spawn,
         resolve: () => ({
           ok: true,
-          binary: { command: "/fake/game", source: "configured" },
+          binary: {
+            command: "/fake/game",
+            argsPrefix: [],
+            source: "configured",
+          },
         }),
         log: () => {},
         onChange: () => changes.push(1),
@@ -241,13 +348,56 @@ describe("GameManager", () => {
     expect(game.lastError).toBe("not found")
   })
 
+  test("passes the resolver prefix arguments", () => {
+    const spawns: Array<{ command: string; args: readonly string[] }> = []
+    const game = new GameManager({
+      spawn: (command, args) => {
+        spawns.push({ command, args })
+        return fakeChild()
+      },
+      resolve: () => ({
+        ok: true,
+        binary: {
+          command: "/usr/bin/uv",
+          argsPrefix: [
+            "tool",
+            "run",
+            "--python",
+            "3.13",
+            "--from",
+            "/pkg/game.whl",
+            "opencode-snake-game",
+          ],
+          source: "wheel",
+        },
+      }),
+      log: () => {},
+    })
+    expect(game.start(DEFAULT_SETTINGS, "session")).toBe(true)
+    expect(spawns[0]?.command).toBe("/usr/bin/uv")
+    expect(spawns[0]?.args.slice(0, 7)).toEqual([
+      "tool",
+      "run",
+      "--python",
+      "3.13",
+      "--from",
+      "/pkg/game.whl",
+      "opencode-snake-game",
+    ])
+    expect(spawns[0]?.args).toContain("--opacity")
+  })
+
   test("computes the running duration", () => {
     let now = 1_000
     const game = new GameManager({
       spawn: () => fakeChild(),
       resolve: () => ({
         ok: true,
-        binary: { command: "/fake/game", source: "configured" },
+        binary: {
+          command: "/fake/game",
+          argsPrefix: [],
+          source: "configured",
+        },
       }),
       log: () => {},
       now: () => now,

@@ -21,6 +21,9 @@ coordinate a fix, and credit you in the advisory unless you prefer otherwise.
 
 - The plugin spawns a local game executable. It does not send anything over the
   network.
+- The npm package includes a Python wheel built from this repository; npm
+  provenance attests the tarball. Its runtime dependencies (`pygame`, `typer`)
+  are resolved from PyPI with the bundled `constraints.txt`.
 - The debug log contains lifecycle events, executable paths and errors. It never
   contains prompts, session content, command output or credentials.
 - Settings are stored in OpenCode's plugin storage, scoped to the plugin ID.

@@ -146,7 +146,11 @@ function createHarness(options: HarnessOptions = {}) {
     resolve: () =>
       options.resolve ?? {
         ok: true,
-        binary: { command: "/fake/game", source: "configured" },
+        binary: {
+          command: "/fake/game",
+          argsPrefix: [],
+          source: "configured",
+        },
       },
     spawn: ((command, args) => {
       spawns.push({ command, args })

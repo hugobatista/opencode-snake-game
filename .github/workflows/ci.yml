@@ -136,6 +136,12 @@ jobs:
           OPENCODE_VERSION: ${{ steps.host.outputs.opencode }}
         run: bash scripts/host-sdk.sh "$OPENCODE_VERSION"
 
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version-file: game/pyproject.toml
+          enable-cache: true
+
       - name: Build
         run: bun run build
 
@@ -151,12 +157,6 @@ jobs:
       - name: Check the versions
         run: bun run scripts/sync-versions.ts --check
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          version-file: game/pyproject.toml
-          enable-cache: true
-
       - name: Sync Python test dependencies
         working-directory: game
         run: uv sync --frozen --group test --no-install-project
@@ -164,7 +164,3 @@ jobs:
       - name: Python tests
         working-directory: game
         run: uv run --no-sync pytest -n auto
-
-      - name: Build the Python wheel
-        working-directory: game
-        run: uv build --wheel

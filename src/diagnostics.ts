@@ -39,7 +39,7 @@ function defaultExec(command: string, args: string[]): Promise<ExecResult> {
     execFile(
       command,
       args,
-      { timeout: 3_000, windowsHide: true },
+      { timeout: 60_000, windowsHide: true },
       (error, stdout, stderr) => {
         resolve({
           code: error === null ? 0 : 1,
@@ -112,7 +112,9 @@ export async function runDiagnostics(
     ((next: NodeJS.ProcessEnv) =>
       findOnPath("python3", next) ?? findOnPath("python", next))
   const findUv =
-    deps.findUv ?? ((next: NodeJS.ProcessEnv) => findOnPath("uv", next))
+    deps.findUv ??
+    ((next: NodeJS.ProcessEnv) =>
+      findOnPath("uv", next) ?? findOnPath("uvx", next))
   const exec = deps.exec ?? defaultExec
   const version = deps.version ?? PLUGIN_VERSION
 
@@ -156,6 +158,24 @@ export async function runDiagnostics(
   }
 
   const resolved = resolve(settings)
+  const uv = findUv(env)
+  const uvResult = uv === undefined ? undefined : await exec(uv, ["--version"])
+  const needsUv =
+    resolved.ok &&
+    (resolved.binary.source === "wheel" || resolved.binary.source === "pypi")
+  checks.push({
+    id: "uv",
+    label: "uv",
+    status:
+      uv === undefined ? (needsUv ? "fail" : "warn") : uvResult?.code === 0 ? "ok" : "fail",
+    details:
+      uv === undefined
+        ? needsUv
+          ? "uv is required to run the bundled game wheel."
+          : "uv not found. The plugin cannot run its bundled game."
+        : `${firstLine(uvResult?.stdout || uvResult?.stderr || "")} (${uv})`,
+  })
+
   if (!resolved.ok) {
     checks.push({
       id: "game",
@@ -170,7 +190,10 @@ export async function runDiagnostics(
       status: "ok",
       details: `${resolved.binary.command} (${resolved.binary.source})`,
     })
-    const result = await exec(resolved.binary.command, ["--version"])
+    const result = await exec(resolved.binary.command, [
+      ...resolved.binary.argsPrefix,
+      "--version",
+    ])
     checks.push({
       id: "game-version",
       label: "Game version",
