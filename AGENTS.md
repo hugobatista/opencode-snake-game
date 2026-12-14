@@ -21,7 +21,7 @@
 There is no configuration file. User settings live in OpenCode plugin storage
 (`ctx.storage`) and are passed to the game as CLI flags. The npm package bundles
 the game wheel; the plugin runs it with `uv tool run` (Python 3.13, pinned by
-`constraints.txt`). Standalone users run from source or install a release wheel.
+`constraints.txt`). The PyPI package is for standalone use.
 
 ## Commands
 
@@ -43,8 +43,8 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy
 
 ## Conventions
 
-- Plugin id is `snake-game`; the npm package is `opencode-snake-game`. The
-  project is npm-only; the wheel travels inside the npm tarball.
+- Plugin id is `snake-game`; npm package and PyPI project are
+  `opencode-snake-game`.
 - The plugin must never throw during setup. A missing Python install or game
   executable is reported in `/snake-game` → Diagnostics/Status, in the Desktop
   Diagnostics section and in the debug log.
@@ -66,13 +66,13 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy
    `bun run sync:versions` to update `game/pyproject.toml` and `__version__`.
 2. Run `bun run typecheck && bun test && bun run build && bun run check:package`
    and the Python checks in `game/`.
-3. On the first release only, bootstrap npm with a temporary token and then
-   configure trusted publishing (see CONTRIBUTING).
-4. Trigger `create_draft_release` → creates `release/vX.Y.Z` + a draft release
-   with the game wheel attached.
-5. Publishing the draft triggers `npm`.
+3. On the first release only, bootstrap npm and PyPI with a temporary token and
+   then configure trusted publishing (see CONTRIBUTING).
+4. Trigger `create_draft_release` → creates `release/vX.Y.Z` + a draft release.
+5. Publishing the draft triggers `npm` and `pypi`.
 
-Never publish to npm, or create a release tag, without explicit authorization.
+Never publish to npm or PyPI, or create a release tag, without explicit
+authorization.
 
 ## Platform notes
 
@@ -82,4 +82,4 @@ Never publish to npm, or create a release tag, without explicit authorization.
 - Windows: unsupported; no renderer backend.
 - One game instance at a time, guarded by `fcntl.flock` in `$XDG_RUNTIME_DIR`.
 - The game wheel is bundled in the npm package and run through `uv tool run`
-  with Python 3.13. Standalone users run from source or install a release wheel.
+  with Python 3.13. The PyPI package remains for standalone CLI use.

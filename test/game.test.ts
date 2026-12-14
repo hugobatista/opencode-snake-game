@@ -199,16 +199,44 @@ describe("resolveBinary", () => {
     })
   })
 
-  test("supports the uvx alias with the bundled wheel", () => {
-    const wheel =
-      "/pkg/dist/python/opencode_snake_game-0.1.0-py3-none-any.whl"
+  test("falls back to the PyPI package through uv", () => {
+    const result = resolveBinary(
+      { command: "" },
+      {
+        env: { PATH: "" },
+        executable: () => false,
+        uv: "/usr/bin/uv",
+        wheel: null,
+        constraints: null,
+        version: "0.1.0",
+      },
+    )
+    expect(result).toEqual({
+      ok: true,
+      binary: {
+        command: "/usr/bin/uv",
+        argsPrefix: [
+          "tool",
+          "run",
+          "--python",
+          "3.13",
+          "--from",
+          "opencode-snake-game==0.1.0",
+          "opencode-snake-game",
+        ],
+        source: "pypi",
+      },
+    })
+  })
+
+  test("supports the uvx alias", () => {
     const result = resolveBinary(
       { command: "" },
       {
         env: { PATH: "" },
         executable: () => false,
         uv: "/usr/bin/uvx",
-        wheel,
+        wheel: null,
         constraints: null,
         version: "0.1.0",
       },
@@ -221,26 +249,12 @@ describe("resolveBinary", () => {
           "--python",
           "3.13",
           "--from",
-          wheel,
+          "opencode-snake-game==0.1.0",
           "opencode-snake-game",
         ],
-        source: "wheel",
+        source: "pypi",
       },
     })
-  })
-
-  test("reports a missing wheel when uv is available", () => {
-    const result = resolveBinary(
-      { command: "" },
-      {
-        env: { PATH: "" },
-        executable: () => false,
-        uv: "/usr/bin/uv",
-        wheel: null,
-      },
-    )
-    expect(result.ok).toBe(false)
-    if (!result.ok) expect(result.reason).toContain("wheel")
   })
 
   test("reports a fully missing binary", () => {

@@ -94,5 +94,4 @@ jobs:
         gh release create "v$VERSION" \
           --title "v$VERSION" \
           --generate-notes \
-          --draft \
-          dist/python/*.whl
+          --draft

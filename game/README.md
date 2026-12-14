@@ -4,18 +4,17 @@ The standalone Python game behind the OpenCode plugin. It opens a transparent,
 always-on-top snake overlay and eats the OPENCODE letters.
 
 The OpenCode plugin carries a wheel of this game and runs it with `uv`; you do
-not need to install this package for the plugin. For standalone use, run it
-from source:
+not need to install this package for the plugin. Install it for standalone use:
 
 ```sh
-uv sync --group dev
-uv run opencode-snake-game
+uv tool install opencode-snake-game
+# or: pipx install opencode-snake-game
 ```
 
-Each GitHub release also attaches the built wheel; install that file directly:
+Then run it directly:
 
 ```sh
-uv tool install ./opencode_snake_game-<version>-py3-none-any.whl
+opencode-snake-game
 ```
 
 The plugin itself is installed separately:

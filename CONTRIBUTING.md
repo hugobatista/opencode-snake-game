@@ -85,16 +85,17 @@ uv tool run --python 3.13 \
 
 ### First publish
 
-The npm release workflow uses trusted publishing. Bootstrap npm once before the
-first automated release:
+The release workflows use trusted publishing. Bootstrap each registry once
+before the first automated release:
 
 - **npm:** build, run `npm publish --access public` with a temporary token, then
   configure the trusted publisher for `npm.yml` on npmjs.com and remove the
   token.
+- **PyPI:** `cd game && uv build && uv publish` with a temporary token, then
+  configure the trusted publisher for `pypi.yml` on PyPI.
 
-After the npm package exists, publishing a GitHub draft runs the workflow
-without long-lived tokens. The project is not published to PyPI; the Python
-wheel is attached to the GitHub release as an asset.
+After both registries have the package, publishing a GitHub draft runs the
+workflows without long-lived tokens.
 
 ## Response time
 
