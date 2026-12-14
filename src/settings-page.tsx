@@ -1,4 +1,4 @@
-import { Show, For, createSignal, type Accessor } from "solid-js"
+import { Show, For, createSignal, onCleanup, type Accessor } from "solid-js"
 import { usePlugin } from "@opencode/plugin/gui"
 import { createDebugClient, type DebugInfo } from "./debug-client"
 import { DebugSection } from "./debug-section"
@@ -59,6 +59,18 @@ export function SnakeGameSettingsPage(props: SnakeGameSettingsPageProps) {
       // The Connection section already reports an unreachable server.
     }
   }
+
+  // The process can exit on its own (ESC, game over, crash). Listen to the
+  // server's status event so the Play/Stop button flips without a reload.
+  let stopStatus: (() => void) | undefined
+  try {
+    stopStatus = rpc().events.on("statusChanged", (event) => {
+      setStatus(event.data as StatusResponse)
+    })
+  } catch {
+    // The page still works with the explicit refresh after Play/Stop.
+  }
+  onCleanup(() => stopStatus?.())
 
   void refreshStatus()
 

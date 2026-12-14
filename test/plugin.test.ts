@@ -387,6 +387,26 @@ describe("manual control", () => {
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(harness.children[0]?.killed.length).toBe(0)
   })
+
+  test("emits statusChanged when the game exits on its own", async () => {
+    const harness = await init()
+    await harness.rpc.play?.({})
+    await waitFor(() =>
+      harness.emitted.some(
+        (entry) =>
+          entry.event === "statusChanged" &&
+          (entry.data as StatusResponse).running,
+      ),
+    )
+    harness.children[0]?.emitExit(0)
+    await waitFor(() =>
+      harness.emitted.some(
+        (entry) =>
+          entry.event === "statusChanged" &&
+          !(entry.data as StatusResponse).running,
+      ),
+    )
+  })
 })
 
 describe("cleanup", () => {
