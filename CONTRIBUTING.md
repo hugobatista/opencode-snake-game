@@ -49,8 +49,10 @@ CI reads the Bun version embedded in the latest stable OpenCode release.
   in `/snake-game`; do not add a second source of truth.
 - Keep `buildArgs` in `src/game.ts` in sync with the options in
   `game/src/opencode_snake_game/cli.py`.
-- A missing game binary, an unsupported platform or a failed spawn must be
+- A missing game executable, an unsupported platform or a failed spawn must be
   reported, never thrown. OpenCode must keep working.
+- The plugin has TUI and Desktop UI: change both surfaces together and test the
+  shared settings round-trip in each direction.
 - Session events are the product: test the subagent path and the
   `session.status` fallback when changing the lifecycle.
 - The renderer is platform-specific. Say which display server, compositor and

@@ -14,17 +14,22 @@ if (!existsSync(dist) && existsSync(previous)) renameSync(previous, dist)
 rmSync(staging, { recursive: true, force: true })
 
 const result = await Bun.build({
-  entrypoints: ["src/index.ts", "src/tui.ts"],
+  entrypoints: ["src/index.ts", "src/tui.ts", "src/rpc.ts"],
   outdir: staging,
   target: "bun",
   format: "esm",
   sourcemap: "external",
-  // The plugin SDK and the TUI runtime are host-provided.
+  // The plugin SDK, the TUI runtime and the GUI runtime are host-provided.
   external: [
     "@opencode/plugin",
     "@opencode/plugin/rpc",
     "@opencode/plugin/tui",
     "@opencode/plugin/tui/context",
+    "@opencode/plugin/gui",
+    "@opencode/theme",
+    "@opentui/core",
+    "@opentui/solid",
+    "solid-js",
   ],
 })
 
@@ -48,6 +53,20 @@ if (proc.exitCode !== 0) {
   process.exit(1)
 }
 
+// Vite reads vite.config.ts, compiles the Solid JSX, and writes the single
+// gui-experimental.cjs bundle into staging. The preset keeps the host modules
+// external and does not empty the directory, so the Bun outputs survive.
+const vite = join(root, "node_modules", "vite", "bin", "vite.js")
+const gui = Bun.spawnSync([process.execPath, vite, "build"], {
+  cwd: root,
+  stdio: ["ignore", "inherit", "inherit"],
+  env: { ...process.env, OPENCODE_SNAKE_GAME_DIST: staging },
+})
+if (gui.exitCode !== 0) {
+  console.error("vite build failed")
+  process.exit(1)
+}
+
 rmSync(previous, { recursive: true, force: true })
 try {
   if (existsSync(dist)) renameSync(dist, previous)
@@ -61,4 +80,6 @@ try {
 }
 rmSync(previous, { recursive: true, force: true })
 
-console.log("built dist/index.js + dist/tui.js + declarations")
+console.log(
+  "built dist/index.js + dist/tui.js + dist/rpc.js + dist/gui-experimental.cjs + declarations",
+)

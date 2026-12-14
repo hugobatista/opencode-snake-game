@@ -1,10 +1,8 @@
 import { accessSync, constants } from "node:fs"
-import { createRequire } from "node:module"
-import { delimiter, dirname, join } from "node:path"
-import { platformTarget } from "./platforms"
+import { delimiter, join } from "node:path"
 import type { Settings } from "./settings"
 
-export type BinarySource = "configured" | "bundled" | "path"
+export type BinarySource = "configured" | "path"
 
 export type GameBinary = {
   command: string
@@ -31,23 +29,12 @@ export type SpawnFn = (
 ) => GameChild
 
 export type ResolveDeps = {
-  readonly platform?: NodeJS.Platform
-  readonly arch?: string
   readonly env?: NodeJS.ProcessEnv
-  /** Resolve a package name to its package.json, or undefined when absent. */
-  readonly resolvePackage?: (name: string) => string | undefined
   /** Whether a path is an executable file. */
   readonly executable?: (path: string) => boolean
 }
 
 const BINARY_NAME = "opencode-snake-game"
-
-export function platformPackage(
-  platform: NodeJS.Platform = process.platform,
-  arch: string = process.arch,
-): string | undefined {
-  return platformTarget(platform, arch)?.packageName
-}
 
 function executableExists(path: string): boolean {
   try {
@@ -55,15 +42,6 @@ function executableExists(path: string): boolean {
     return true
   } catch {
     return false
-  }
-}
-
-function defaultResolvePackage(name: string): string | undefined {
-  try {
-    const require = createRequire(import.meta.url)
-    return require.resolve(`${name}/package.json`)
-  } catch {
-    return undefined
   }
 }
 
@@ -100,19 +78,16 @@ function resolveConfigured(
 }
 
 /**
- * Locate the game binary. Order: an explicit command, the bundled platform
- * package, then `opencode-snake-game` on PATH (the PyPI install). A missing
- * binary is a normal, reportable state; it never throws.
+ * Locate the game executable. Order: an explicit command, then
+ * `opencode-snake-game` on PATH (the PyPI install). A missing binary is a
+ * normal, reportable state; it never throws.
  */
 export function resolveBinary(
   settings: Pick<Settings, "command">,
   deps: ResolveDeps = {},
 ): ResolveResult {
-  const platform = deps.platform ?? process.platform
-  const arch = deps.arch ?? process.arch
   const env = deps.env ?? process.env
   const executable = deps.executable ?? executableExists
-  const resolvePackage = deps.resolvePackage ?? defaultResolvePackage
 
   const configured = settings.command.trim()
   if (configured !== "") {
@@ -126,17 +101,6 @@ export function resolveBinary(
     return { ok: true, binary: { command, source: "configured" } }
   }
 
-  const packageName = platformPackage(platform, arch)
-  if (packageName !== undefined) {
-    const manifest = resolvePackage(packageName)
-    if (manifest !== undefined) {
-      const command = join(dirname(manifest), "bin", BINARY_NAME)
-      if (executable(command)) {
-        return { ok: true, binary: { command, source: "bundled" } }
-      }
-    }
-  }
-
   const onPath = findOnPath(BINARY_NAME, env, executable)
   if (onPath !== undefined) {
     return { ok: true, binary: { command: onPath, source: "path" } }
@@ -145,7 +109,7 @@ export function resolveBinary(
   return {
     ok: false,
     reason:
-      "the game binary was not found. Install the plugin package again or set the command in /snake-game.",
+      "the game was not found. Run `uv tool install opencode-snake-game` or set the command in /snake-game.",
   }
 }
 

@@ -46,11 +46,10 @@ lint = [
 test = [
     "pytest>=8.0.0",
     "pytest-cov>=6.0.0",
-]
-packaging = [
-    "pyinstaller>=6.10,<7",
+    "pytest-xdist>=3.8.0",
 ]
 dev = [
+    "hatch>=1.18.2",
     { include-group = "lint" },
     { include-group = "test" },
 ]
@@ -64,10 +63,11 @@ lint = "ruff check . --fix"
 format = "ruff format ."
 lint-check = "ruff check ."
 format-check = "ruff format --check ."
-test = "pytest"
+test = "pytest -n auto"
 typecheck = "mypy"
 validate = ["lint", "format", "test", "typecheck"]
 check = ["lint-check", "format-check", "test", "typecheck"]
+check-fast = ["lint-check", "format-check", "typecheck"]
 
 [tool.pytest.ini_options]
 addopts = "--tb=short --strict-markers --cov --cov-report=term-missing"
@@ -86,7 +86,7 @@ omit = [
 [tool.coverage.report]
 show_missing = true
 skip_covered = false
-fail_under = 80
+fail_under = 100
 exclude_lines = [
     "pragma: no cover",
     "raise AssertionError",
@@ -98,7 +98,8 @@ exclude_lines = [
 [tool.mypy]
 # python_version is omitted: mypy uses the interpreter selected by .python-version.
 strict = true
-incremental = false
+incremental = true
+cache_dir = ".mypy_cache"
 check_untyped_defs = true
 files = ["src"]
 exclude = ["tests/"]

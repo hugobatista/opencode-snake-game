@@ -59,6 +59,28 @@ const Status = {
   additionalProperties: false,
 } as const
 
+const Check = {
+  type: "object",
+  properties: {
+    id: { type: "string" },
+    label: { type: "string" },
+    status: { type: "string", enum: ["ok", "warn", "fail"] },
+    details: { type: "string" },
+  },
+  required: ["id", "label", "status", "details"],
+  additionalProperties: false,
+} as const
+
+const Diagnostics = {
+  type: "object",
+  properties: {
+    ok: { type: "boolean" },
+    checks: { type: "array", items: Check },
+  },
+  required: ["ok", "checks"],
+  additionalProperties: false,
+} as const
+
 const Empty = { type: "object", additionalProperties: false } as const
 
 /**
@@ -74,6 +96,7 @@ export const SnakeGameRpc = Rpc.define({
     status: { input: Empty, output: Status },
     play: { input: Empty, output: Status },
     stop: { input: Empty, output: Status },
+    diagnose: { input: Empty, output: Diagnostics },
     clearDebug: { input: Empty, output: Status },
   },
   events: {

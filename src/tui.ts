@@ -1,6 +1,7 @@
 import { Plugin } from "@opencode/plugin/tui"
 import type { Context } from "@opencode/plugin/tui/context"
 import { SnakeGameRpc, type StatusResponse } from "./rpc"
+import type { Diagnostics } from "./diagnostics"
 import {
   formatSeconds,
   onOff,
@@ -22,6 +23,7 @@ type Choice =
   | "play"
   | "stop"
   | "status"
+  | "diagnostics"
   | "debug"
   | "clearDebug"
   | "reset"
@@ -117,11 +119,21 @@ function statusMessage(status: StatusResponse): string {
       : `${status.command} (${status.source || "unknown"})`
   return [
     `Running: ${onOff(status.running)}`,
-    `Binary: ${binary}`,
+    `Executable: ${binary}`,
     `Plugin version: ${status.version}`,
     `Last error: ${status.lastError || "none"}`,
     `Debug log: ${status.debugPath} (${status.debugBytes} bytes)`,
   ].join("\n")
+}
+
+function diagnosticsMessage(result: Diagnostics): string {
+  return result.checks
+    .map((check) => {
+      const icon =
+        check.status === "ok" ? "✓" : check.status === "warn" ? "!" : "✗"
+      return `${icon} ${check.label}: ${check.details}`
+    })
+    .join("\n")
 }
 
 export default Plugin.define({
@@ -151,6 +163,32 @@ async function openSnakeGame(ctx: Context): Promise<void> {
     const loaded = await load(ctx)
     if (loaded === undefined) return
     const { client, settings, status } = loaded
+
+    if (!settings.enabled) {
+      const choice = await ctx.ui.dialog.select<"enabled" | "done">({
+        title: "Snake game settings",
+        options: [
+          {
+            title: "Enabled",
+            value: "enabled",
+            description: "off",
+            category: "General",
+          },
+          {
+            title: "Version",
+            value: "done",
+            description: `v${status.version}`,
+            category: "About",
+            disabled: true,
+          },
+          { title: "Done", value: "done", category: "Actions" },
+        ],
+      })
+      if (choice === "enabled") {
+        await save(ctx, client, { ...settings, enabled: true })
+      }
+      return
+    }
 
     const choice = await ctx.ui.dialog.select<Choice>({
       title: "Snake game settings",
@@ -216,27 +254,40 @@ async function openSnakeGame(ctx: Context): Promise<void> {
           category: "Actions",
         },
         {
+          title: "Debug logging",
+          value: "debug",
+          description: onOff(settings.debug),
+          category: "Debug",
+        },
+        {
+          title: "Clear debug log",
+          value: "clearDebug",
+          description: `${status.debugBytes} bytes`,
+          category: "Debug",
+        },
+        {
+          title: "Run diagnostics",
+          value: "diagnostics",
+          description: "Python, game, display and plugin",
+          category: "Diagnostics",
+        },
+        {
+          title: "Reset settings",
+          value: "reset",
+          category: "Reset",
+        },
+        {
           title: "Status",
           value: "status",
           description: status.running ? "running" : "stopped",
           category: "About",
         },
         {
-          title: "Debug logging",
-          value: "debug",
-          description: onOff(settings.debug),
+          title: "Version",
+          value: "done",
+          description: `v${status.version}`,
           category: "About",
-        },
-        {
-          title: "Clear debug log",
-          value: "clearDebug",
-          description: `${status.debugBytes} bytes`,
-          category: "About",
-        },
-        {
-          title: "Reset settings",
-          value: "reset",
-          category: "Actions",
+          disabled: true,
         },
         { title: "Done", value: "done", category: "Actions" },
       ],
@@ -355,7 +406,7 @@ async function openSnakeGame(ctx: Context): Promise<void> {
         const value = await ctx.ui.dialog.prompt({
           title: "Game command",
           description:
-            "Path to the game binary. Leave empty to use the bundled binary, then PATH.",
+            "Path to the game executable. Leave empty to use opencode-snake-game on PATH.",
           value: settings.command,
         })
         if (value !== undefined) {
@@ -390,6 +441,20 @@ async function openSnakeGame(ctx: Context): Promise<void> {
           title: "Snake game status",
           message: statusMessage(status),
         })
+        break
+      case "diagnostics":
+        try {
+          const result = (await client.diagnose({})) as Diagnostics
+          await ctx.ui.dialog.alert({
+            title: "Snake game diagnostics",
+            message: diagnosticsMessage(result),
+          })
+        } catch (cause) {
+          ctx.ui.toast.show({
+            message: `Snake game: ${errorMessage(cause)}`,
+            variant: "error",
+          })
+        }
         break
       case "debug":
         await save(ctx, client, { ...settings, debug: !settings.debug })

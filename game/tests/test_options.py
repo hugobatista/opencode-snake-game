@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from opencode_snake_game.lock import InstanceLock, default_lock_path
 from opencode_snake_game.options import GameOptions
 
@@ -55,3 +57,24 @@ def test_instance_lock_context_manager(tmp_path: Path) -> None:
     with InstanceLock(path) as lock:
         assert lock.acquired
     assert not lock.acquired
+
+
+def test_acquiring_an_owned_lock_is_a_noop(tmp_path: Path) -> None:
+    lock = InstanceLock(tmp_path / "game.lock")
+    assert lock.acquire()
+    assert lock.acquire()
+    lock.release()
+
+
+def test_releasing_an_unowned_lock_is_a_noop(tmp_path: Path) -> None:
+    InstanceLock(tmp_path / "game.lock").release()
+
+
+def test_context_manager_rejects_a_second_instance(tmp_path: Path) -> None:
+    path = tmp_path / "game.lock"
+    first = InstanceLock(path)
+    second = InstanceLock(path)
+    assert first.acquire()
+    with pytest.raises(RuntimeError):
+        second.__enter__()
+    first.release()

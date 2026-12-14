@@ -3,13 +3,17 @@
 The standalone Python game behind the OpenCode plugin. It opens a transparent,
 always-on-top snake overlay and eats the OPENCODE letters.
 
-The OpenCode plugin `opencode-snake-game` ships prebuilt binaries of this game,
-so you normally do not install this package. Use it directly if you want to run
-the overlay by hand:
+The OpenCode plugin requires this game installed on PATH. Install it first:
 
 ```sh
 uv tool install opencode-snake-game
-opencode-snake-game
+# or: pipx install opencode-snake-game
+```
+
+Then add the plugin:
+
+```sh
+opencode plugin add opencode-snake-game
 ```
 
 Options:

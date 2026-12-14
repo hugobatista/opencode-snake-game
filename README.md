@@ -4,6 +4,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/hugobatista/opencode-snake-game/ci.yml?label=CI)](https://go.hugobatista.com/gh/opencode-snake-game/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/opencode-snake-game.svg)](https://www.npmjs.com/package/opencode-snake-game)
 [![PyPI - Version](https://img.shields.io/pypi/v/opencode-snake-game.svg)](https://pypi.org/project/opencode-snake-game)
+[![Renovate](https://img.shields.io/badge/renovate-enabled-brightgreen?logo=renovatebot)](https://docs.renovatebot.com)
 [![Check my other OpenCode addons](https://img.shields.io/badge/Check_my_other-OpenCode_addons-1f6feb?logo=opencode&logoColor=white)](https://github.com/stars/hugobatista/lists/my-opencode-addons)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
@@ -27,10 +28,11 @@ We just like the tool and hate waiting.*
   session (including subagents) is idle.
 - **Overlay:** transparent on X11/XWayland (XShape) and macOS (NSWindow), with
   the desktop visible and clickable outside the game elements.
-- **One command install:** the npm package ships the game binary, so no Python
-  install is needed.
-- **TUI settings:** `/snake-game` edits opacity, speed, cell size, letters,
-  spawn rate and the watchdog; **Play now** starts a game without a prompt.
+- **Python game:** install the standalone game from PyPI, then add the plugin.
+- **TUI and Desktop settings:** `/snake-game` in the terminal and **Settings →
+  Snake game** in OpenCode Desktop edit the same server-stored settings.
+- **Diagnostics:** one command checks Python, the game executable, the display
+  and the plugin configuration.
 - **Safe:** one instance at a time, a watchdog for lost idle events, and the
   game exits when the server does.
 - **Provider-agnostic:** it reacts to session lifecycle events, not to a model.
@@ -38,11 +40,21 @@ We just like the tool and hate waiting.*
 ## Requirements
 
 - **OpenCode 2.4.4 or newer.** The plugin uses the V2 plugin API.
+- **Python 3.12 or 3.13** with `uv` (recommended) or `pip`.
 - **Linux with X11 or XWayland, or macOS.** Windows is not supported (the
   renderer has no transparent-window backend).
 - **Bun** for development only.
 
 ## Install
+
+Install the game first:
+
+```sh
+uv tool install opencode-snake-game
+# or: pipx install opencode-snake-game
+```
+
+Then add the plugin:
 
 ```sh
 opencode plugin add opencode-snake-game
@@ -64,17 +76,26 @@ settings.
 OpenCode reloads plugins when config changes; `/reload` forces a full reload.
 
 Send a prompt. The game opens while the agent works and closes when it is idle.
-Press `ESC` to quit early.
+Press `ESC` to quit early. If the game does not open, run `/snake-game` →
+**Diagnostics**.
+
+### OpenCode Desktop
+
+Open **Settings → Snake game**, or **Snake game settings** in the command
+palette. The page edits the same server-stored settings as `/snake-game`, with
+**Play now**, **Stop**, **Run diagnostics** and a debug log section. Changes in
+either surface apply live to the other. The plugin version is shown in About.
 
 ## Settings
 
 The plugin stores settings in OpenCode's plugin storage and shares them with
-the TUI. Open `/snake-game` (alias `/snake`), or the **Snake game settings**
-command in the palette.
+the TUI and Desktop. Open `/snake-game` (alias `/snake`) or **Snake game
+settings** in the palette, or use **Settings → Snake game** in OpenCode Desktop.
+Changes apply live in both surfaces.
 
 | Setting | Default | Description |
 |---|---|---|
-| `enabled` | `true` | Start the game while sessions run. Off still allows **Play now**. |
+| `enabled` | `true` | Start the game while sessions run. Off stops automatic starts and hides the functional menu. |
 | `opacity` | `0.6` | Overlay opacity, from `0.05` to `1.0`. |
 | `tickMs` | `80` | Milliseconds per snake step. Lower is faster. |
 | `cellSize` | `32` | Grid cell size in pixels. |
@@ -82,17 +103,32 @@ command in the palette.
 | `letterCount` | `100` | Maximum letters on screen. |
 | `spawnIntervalMs` | `3000` | Milliseconds between new letters. |
 | `timeoutSeconds` | `900` | Watchdog: stop a session game after this long if the idle event was lost. |
-| `command` | empty | Override the game binary. Empty uses the bundled binary, then PATH. |
+| `command` | empty | Override the game executable. Empty uses `opencode-snake-game` on PATH. |
 | `debug` | `false` | Write `[snake-game]` diagnostic lines to the debug log. |
 
 Settings changes apply to the next game. **Reset settings** restores the table.
 
+### Diagnostics
+
+`/snake-game` → **Run diagnostics**, or **Settings → Snake game → Diagnostics →
+Run** in Desktop, checks in one step:
+
+- the platform and display (`DISPLAY`, `WAYLAND_DISPLAY`);
+- Python 3.12/3.13 on `PATH` and its version;
+- the game executable and its `--version` output;
+- the installed plugin version;
+- the debug log path.
+
+Each line is `✓` (ok), `!` (warning, for example Wayland without X11) or `✗`
+(failure). A failure never crashes OpenCode; it only explains what to install.
+
 ### Status and debug log
 
-**Status** shows whether the game is running, which binary and source the
-plugin resolved, the plugin version and the last error. **Clear debug log**
-empties the file. The log never includes prompts, session content or
-credentials.
+**Status** shows whether the game is running, which executable and source the
+plugin resolved, the plugin version and the last error. **Diagnostics** checks
+Python, the game executable, the display and the plugin configuration in one
+step. **Clear debug log** empties the file. The log never includes prompts,
+session content or credentials.
 
 - Linux: `$XDG_STATE_HOME/opencode/snake-game/debug.log`, falling back to
   `~/.local/state/opencode/snake-game/debug.log`.
@@ -108,11 +144,10 @@ session, including a subagent, is busy. The game is started with the settings as
 CLI flags and killed with `SIGTERM` when the last session ends, the plugin
 unloads or the watchdog fires.
 
-The Python game is built into a standalone binary with PyInstaller and shipped
-in platform npm packages (`opencode-snake-game-linux-x64`,
-`-darwin-arm64`, `-darwin-x64`). The plugin resolves the bundled binary first,
-then a configured command, then `opencode-snake-game` on `PATH` (the PyPI
-install). A missing binary is reported in **Status**, never thrown.
+The game is a Python package published on PyPI; the plugin resolves
+`opencode-snake-game` on PATH, or the command configured in `/snake-game`. It
+never bundles a Python runtime. A missing executable or Python installation is
+reported in **Diagnostics** and **Status**, never thrown.
 
 The game takes an exclusive lock in `$XDG_RUNTIME_DIR`, so two OpenCode servers
 cannot open two overlays. On Linux it also asks the kernel to terminate the
@@ -120,9 +155,10 @@ game if the server dies, and it enforces a maximum lifetime as a last resort.
 
 ## Troubleshooting
 
-- **The game does not open.** Run `/snake-game` → **Status**. If the binary is
-  not found, reinstall the plugin or set **Game command** to the absolute path
-  of a game binary.
+- **The game does not open.** Run `/snake-game` → **Diagnostics**. It checks
+  Python, the game executable, the display and the plugin configuration. If the
+  executable is missing, run `uv tool install opencode-snake-game` or set
+  **Game command** to its absolute path.
 - **No transparency / no click-through.** The window uses XShape on X11. On
   Wayland the game only works through XWayland; without it, the window has no
   per-element transparency.
@@ -150,7 +186,11 @@ opencode plugin remove opencode-snake-game
 
 Settings remain in the server's plugin storage. Reset them first for a clean
 slate. Removing the package does not leave a game process behind: the plugin
-stops it on unload.
+stops it on unload. The Python game stays installed until you remove it:
+
+```sh
+uv tool uninstall opencode-snake-game
+```
 
 ## Development
 
@@ -158,7 +198,7 @@ stops it on unload.
 bun install
 bun run typecheck
 bun test
-bun run build            # dist/index.js + dist/tui.js + declarations
+bun run build            # dist/index.js + dist/tui.js + dist/rpc.js + dist/gui-experimental.cjs
 bun run check:package
 bun run check:tarball
 ```
@@ -173,26 +213,37 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy
 uv run opencode-snake-game --opacity 0.9 --tick-ms 60
 ```
 
-Standalone binary for the local platform:
-
-```sh
-bun run build:binary linux-x64   # or darwin-arm64 / darwin-x64
-```
-
 Local plugin development: build, add the absolute repository directory to
 `opencode.json(c)`, and reload. A local directory with `name` and `exports`
-resolves `.` (server) and `./tui`.
+resolves `.` (server) and `./tui`. Point **Game command** in `/snake-game` at
+`game/.venv/bin/opencode-snake-game` when the game is not on PATH.
 
 - `src/index.ts` — server: event tracking, process lifecycle, RPC handlers.
 - `src/settings.ts` — defaults, validation and clamping.
-- `src/game.ts` — binary resolution, CLI arguments and `GameManager`.
+- `src/game.ts` — executable resolution, CLI arguments and `GameManager`.
+- `src/diagnostics.ts` — Python, executable, display and plugin checks.
 - `src/tui.ts` — `/snake-game` settings editor and manual controls.
-- `src/debug.ts` — capped per-user debug log.
+- `src/gui.tsx` + `src/settings-page.tsx` — Desktop settings page.
+- `src/settings-client.ts` — shared settings sync used by the TUI and Desktop.
+- `src/debug.ts` + `src/debug-rpc.ts` + `src/debug-client.ts` — capped per-user debug log.
+- `src/debug-section.tsx` — Desktop Debug section.
 - `game/src/opencode_snake_game/` — engine, renderer, CLI and single-instance lock.
-- `game/packaging/opencode-snake-game.spec` — PyInstaller one-file build.
-- `scripts/` — build, packaging, version sync and host-toolchain helpers.
+- `scripts/` — build, version sync and host-toolchain helpers.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the release checklist.
+
+### Local CI with act
+
+Requires [act](https://github.com/nektos/act) and a modern runner image:
+
+```bash
+act -P ubuntu-latest=catthehacker/ubuntu:act-latest -W .github/workflows/ci.yml
+```
+
+### Dependency updates
+
+Renovate runs through the shared `renovate-orchestrator` presets used by the
+other OpenCode addons. The badge above links to the Renovate documentation.
 
 ## License
 

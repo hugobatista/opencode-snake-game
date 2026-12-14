@@ -16,7 +16,7 @@ const STATUS: StatusResponse = {
   version: "0.1.0",
   running: false,
   command: "/fake/game",
-  source: "bundled",
+  source: "path",
   lastError: "",
   debugPath: "/tmp/debug.log",
   debugBytes: 12,
@@ -26,6 +26,15 @@ function createContext(choices: string[], initial: Settings = DEFAULT_SETTINGS) 
   const layers: Array<() => Layer> = []
   const alerts: Array<{ title?: string; message?: string }> = []
   const toasts: Array<{ message: string; variant?: string }> = []
+  const selects: Array<{
+    title?: string
+    options?: Array<{
+      title?: string
+      value?: string
+      category?: string
+      disabled?: boolean
+    }>
+  }> = []
   const sets: unknown[] = []
   const resets: unknown[] = []
   const plays: unknown[] = []
@@ -50,6 +59,13 @@ function createContext(choices: string[], initial: Settings = DEFAULT_SETTINGS) 
       stops.push({})
       return STATUS
     },
+    diagnose: async () => ({
+      ok: true,
+      checks: [
+        { id: "python", label: "Python", status: "ok", details: "Python 3.13.11" },
+        { id: "game", label: "Game executable", status: "ok", details: "/fake/game (path)" },
+      ],
+    }),
     clearDebug: async () => STATUS,
   }
 
@@ -62,7 +78,18 @@ function createContext(choices: string[], initial: Settings = DEFAULT_SETTINGS) 
     },
     ui: {
       dialog: {
-        select: async () => choices.shift(),
+        select: async (input: {
+          title?: string
+          options?: Array<{
+            title?: string
+            value?: string
+            category?: string
+            disabled?: boolean
+          }>
+        }) => {
+          selects.push(input)
+          return choices.shift()
+        },
         prompt: async () => undefined,
         alert: async (input: { title?: string; message?: string }) => {
           alerts.push(input)
@@ -82,6 +109,7 @@ function createContext(choices: string[], initial: Settings = DEFAULT_SETTINGS) 
     layers,
     alerts,
     toasts,
+    selects,
     sets,
     resets,
     plays,
@@ -122,8 +150,17 @@ describe("settings command", () => {
     await commandOf(harness.layers).run?.()
     const alert = harness.alerts[0]
     expect(alert?.message).toContain("Running: off")
-    expect(alert?.message).toContain("Binary: /fake/game (bundled)")
+    expect(alert?.message).toContain("Executable: /fake/game (path)")
     expect(alert?.message).toContain("Plugin version: 0.1.0")
+  })
+
+  test("diagnostics lists every check", async () => {
+    const harness = createContext(["diagnostics", "done"])
+    tui.setup(harness.ctx as never)
+    await commandOf(harness.layers).run?.()
+    const alert = harness.alerts[0]
+    expect(alert?.message).toContain("Python: Python 3.13.11")
+    expect(alert?.message).toContain("Game executable: /fake/game (path)")
   })
 
   test("play starts a manual game and reports success", async () => {
@@ -145,5 +182,32 @@ describe("settings command", () => {
     expect(harness.sets.length).toBe(1)
     const saved = (harness.sets[0] as { settings: Settings }).settings
     expect(saved.enabled).toBe(true)
+  })
+
+  test("the disabled menu only offers Enabled, Version and Done", async () => {
+    const harness = createContext(["done"], {
+      ...DEFAULT_SETTINGS,
+      enabled: false,
+    })
+    tui.setup(harness.ctx as never)
+    await commandOf(harness.layers).run?.()
+    const options = harness.selects[0]?.options ?? []
+    expect(options.map((option) => option.title)).toEqual([
+      "Enabled",
+      "Version",
+      "Done",
+    ])
+    expect(options[1]?.disabled).toBe(true)
+  })
+
+  test("About is the last functional section and shows the version", async () => {
+    const harness = createContext(["done"], DEFAULT_SETTINGS)
+    tui.setup(harness.ctx as never)
+    await commandOf(harness.layers).run?.()
+    const options = harness.selects[0]?.options ?? []
+    const version = options.find((option) => option.title === "Version")
+    expect(version?.disabled).toBe(true)
+    expect(version?.category).toBe("About")
+    expect(options.at(-2)?.category).toBe("About")
   })
 })

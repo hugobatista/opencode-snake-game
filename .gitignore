@@ -13,7 +13,3 @@ __pycache__/
 .venv/
 build/
 *.egg-info/
-.binaries/
-packages/*/bin/
-game/build/
-game/*.spec.bak

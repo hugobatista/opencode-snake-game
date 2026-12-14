@@ -19,8 +19,8 @@ coordinate a fix, and credit you in the advisory unless you prefer otherwise.
 
 ## Scope
 
-- The plugin spawns a local game binary. It does not send anything over the
+- The plugin spawns a local game executable. It does not send anything over the
   network.
-- The debug log contains lifecycle events, binary paths and errors. It never
+- The debug log contains lifecycle events, executable paths and errors. It never
   contains prompts, session content, command output or credentials.
 - Settings are stored in OpenCode's plugin storage, scoped to the plugin ID.

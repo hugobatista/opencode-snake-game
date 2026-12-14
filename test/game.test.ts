@@ -1,10 +1,9 @@
-import { delimiter, dirname, join } from "node:path"
+import { delimiter, join } from "node:path"
 import { describe, expect, test } from "bun:test"
 import {
   GameManager,
   buildArgs,
   findOnPath,
-  platformPackage,
   resolveBinary,
   type GameChild,
   type SpawnFn,
@@ -72,25 +71,6 @@ describe("buildArgs", () => {
   })
 })
 
-describe("platformPackage", () => {
-  test("maps supported platforms", () => {
-    expect(platformPackage("linux", "x64")).toBe(
-      "opencode-snake-game-linux-x64",
-    )
-    expect(platformPackage("darwin", "arm64")).toBe(
-      "opencode-snake-game-darwin-arm64",
-    )
-    expect(platformPackage("darwin", "x64")).toBe(
-      "opencode-snake-game-darwin-x64",
-    )
-  })
-
-  test("returns undefined for unsupported platforms", () => {
-    expect(platformPackage("win32", "x64")).toBeUndefined()
-    expect(platformPackage("linux", "arm64")).toBeUndefined()
-  })
-})
-
 describe("findOnPath", () => {
   test("returns the first executable match", () => {
     const env = { PATH: ["/one", "/two"].join(delimiter) }
@@ -143,31 +123,10 @@ describe("resolveBinary", () => {
     expect(result.ok).toBe(false)
   })
 
-  test("resolves the bundled platform package", () => {
-    const manifest = "/pkg/node_modules/opencode-snake-game-linux-x64/package.json"
-    const binary = join(dirname(manifest), "bin", "opencode-snake-game")
-    const result = resolveBinary(
-      { command: "" },
-      {
-        platform: "linux",
-        arch: "x64",
-        resolvePackage: (name) =>
-          name === "opencode-snake-game-linux-x64" ? manifest : undefined,
-        executable: (path) => path === binary,
-      },
-    )
-    expect(result).toEqual({
-      ok: true,
-      binary: { command: binary, source: "bundled" },
-    })
-  })
-
   test("falls back to PATH", () => {
     const result = resolveBinary(
       { command: "" },
       {
-        platform: "win32",
-        arch: "x64",
         env: { PATH: "/usr/local/bin" },
         executable: (path) =>
           path === join("/usr/local/bin", "opencode-snake-game"),
@@ -186,8 +145,6 @@ describe("resolveBinary", () => {
     const result = resolveBinary(
       { command: "" },
       {
-        platform: "win32",
-        arch: "x64",
         env: { PATH: "/usr/bin" },
         executable: () => false,
       },

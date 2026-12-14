@@ -139,3 +139,24 @@ def test_engine_respawn_letters() -> None:
     e.respawn_letters()
     assert len(e.letters) >= 10
     assert not any(letter.collected for letter in e.letters)
+
+
+def test_engine_stops_when_placement_queue_is_empty() -> None:
+    e = Engine(60, 40, letter_count=40, initial_letters=40)
+    assert len(e.letters) == 24
+
+
+def test_engine_spawn_one_without_queue() -> None:
+    e = Engine(60, 40)
+    e._placement_queue.clear()
+    assert not e._spawn_one()
+
+
+def test_engine_spawn_one_gives_up_on_a_full_grid(monkeypatch) -> None:
+    e = Engine(4, 4, initial_letters=0)
+    e.letters.clear()
+    e._placement_queue = ["O"]
+    e.snake.body = [(x, y) for x in range(4) for y in range(4)]
+    monkeypatch.setattr("random.randint", lambda _a, _b: 0)
+    assert not e._spawn_one()
+    assert e.letters == []

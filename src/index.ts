@@ -1,6 +1,8 @@
 import { spawn } from "node:child_process"
 import { Plugin } from "@opencode/plugin"
 import { clearDebug, debugPath, debugSize, writeDebug } from "./debug"
+import { SnakeGameDebugRpc } from "./debug-rpc"
+import { runDiagnostics } from "./diagnostics"
 import {
   GameManager,
   resolveBinary,
@@ -203,6 +205,8 @@ export function createPlugin(deps: PluginDeps = {}) {
           return status()
         },
 
+        diagnose: async () => runDiagnostics(settings),
+
         clearDebug: async () => {
           clearDebug()
           return status()
@@ -217,6 +221,34 @@ export function createPlugin(deps: PluginDeps = {}) {
       statusChanged = () => {
         void registration.events.emit("statusChanged", status()).catch(() => {})
       }
+
+      const debugRegistration = await ctx.rpc.register(SnakeGameDebugRpc, {
+        info: async () => ({ path: debugPath(), bytes: debugSize() }),
+        write: async (input) => {
+          const value = input as {
+            level?: unknown
+            message?: unknown
+            details?: unknown
+          }
+          if (
+            (value.level === "debug" ||
+              value.level === "warn" ||
+              value.level === "error") &&
+            typeof value.message === "string"
+          ) {
+            writeDebug(
+              value.level,
+              value.message,
+              typeof value.details === "string" ? value.details : undefined,
+            )
+          }
+          return {}
+        },
+        clear: async () => {
+          clearDebug()
+          return {}
+        },
+      })
 
       void (async () => {
         try {
@@ -262,6 +294,7 @@ export function createPlugin(deps: PluginDeps = {}) {
         clearInterval(watchdog)
         manager.dispose()
         await registration.dispose()
+        await debugRegistration.dispose()
         log("debug", "plugin unloaded")
       }
     },
