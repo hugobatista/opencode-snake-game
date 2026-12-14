@@ -141,6 +141,21 @@ describe("resolveBinary", () => {
     })
   })
 
+  test("searches the uv tool directory", () => {
+    const binary = join("/home/me", ".local", "bin", "opencode-snake-game")
+    const result = resolveBinary(
+      { command: "" },
+      {
+        env: { PATH: "/usr/bin", HOME: "/home/me" },
+        executable: (path) => path === binary,
+      },
+    )
+    expect(result).toEqual({
+      ok: true,
+      binary: { command: binary, source: "path" },
+    })
+  })
+
   test("reports a fully missing binary", () => {
     const result = resolveBinary(
       { command: "" },

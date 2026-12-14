@@ -52,6 +52,7 @@ Install the game first:
 ```sh
 uv tool install opencode-snake-game
 # or: pipx install opencode-snake-game
+# or: pip install --user opencode-snake-game
 ```
 
 Then add the plugin:
@@ -114,7 +115,7 @@ Settings changes apply to the next game. **Reset settings** restores the table.
 Run** in Desktop, checks in one step:
 
 - the platform and display (`DISPLAY`, `WAYLAND_DISPLAY`);
-- Python 3.12/3.13 on `PATH` and its version;
+- Python 3.12/3.13 on `PATH` (or `uv` managing it) and its version;
 - the game executable and its `--version` output;
 - the installed plugin version;
 - the debug log path.
@@ -244,8 +245,3 @@ act -P ubuntu-latest=catthehacker/ubuntu:act-latest -W .github/workflows/ci.yml
 
 Renovate runs through the shared `renovate-orchestrator` presets used by the
 other OpenCode addons. The badge above links to the Renovate documentation.
-
-## License
-
-MIT — see [LICENSE](./LICENSE). Author: Hugo Batista
-(<https://github.com/hugobatista>).

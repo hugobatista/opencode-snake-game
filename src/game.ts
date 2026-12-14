@@ -47,7 +47,15 @@ function executableExists(path: string): boolean {
 
 function pathDirectories(env: NodeJS.ProcessEnv): string[] {
   const value = env.PATH ?? ""
-  return value.split(delimiter).filter((entry) => entry.length > 0)
+  const home = env.HOME ?? env.USERPROFILE ?? ""
+  const extras = [
+    home === "" ? "" : join(home, ".local", "bin"),
+    "/usr/local/bin",
+    "/opt/homebrew/bin",
+  ]
+  return [...value.split(delimiter), ...extras].filter(
+    (entry) => entry.length > 0,
+  )
 }
 
 /** Search PATH for an executable with the exact given name. */

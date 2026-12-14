@@ -12,6 +12,9 @@ function execOk(command: string): ExecResult {
   if (command === "/usr/bin/python3") {
     return { code: 0, stdout: "Python 3.13.11\n", stderr: "" }
   }
+  if (command === "/usr/bin/uv") {
+    return { code: 0, stdout: "uv 0.13.13\n", stderr: "" }
+  }
   return { code: 0, stdout: "opencode-snake-game 0.1.0\n", stderr: "" }
 }
 
@@ -21,6 +24,7 @@ function baseDeps() {
     env: { DISPLAY: ":0" },
     resolve: () => GAME,
     findPython: () => "/usr/bin/python3",
+    findUv: () => "/usr/bin/uv",
     exec: async (command: string) => execOk(command),
     version: "0.1.0",
   }
@@ -43,15 +47,28 @@ describe("runDiagnostics", () => {
     expect(result.checks.every((check) => check.status === "ok")).toBe(true)
   })
 
-  test("fails when Python is missing", async () => {
+  test("fails when Python and uv are missing", async () => {
     const result = await runDiagnostics(DEFAULT_SETTINGS, {
       ...baseDeps(),
       findPython: () => undefined,
+      findUv: () => undefined,
     })
     expect(result.ok).toBe(false)
     expect(result.checks.find((check) => check.id === "python")?.status).toBe(
       "fail",
     )
+  })
+
+  test("accepts a uv-managed Python", async () => {
+    const result = await runDiagnostics(DEFAULT_SETTINGS, {
+      ...baseDeps(),
+      findPython: () => undefined,
+    })
+    expect(result.ok).toBe(true)
+    expect(result.checks.find((check) => check.id === "python")).toMatchObject({
+      status: "ok",
+      details: "uv 0.13.13 (/usr/bin/uv); Python is managed by uv",
+    })
   })
 
   test("fails when the game executable is missing", async () => {

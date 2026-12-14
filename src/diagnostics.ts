@@ -29,6 +29,7 @@ export type DiagnosticsDeps = {
   readonly env?: NodeJS.ProcessEnv
   readonly resolve?: (settings: Settings) => ResolveResult
   readonly findPython?: (env: NodeJS.ProcessEnv) => string | undefined
+  readonly findUv?: (env: NodeJS.ProcessEnv) => string | undefined
   readonly exec?: (command: string, args: string[]) => Promise<ExecResult>
   readonly version?: string
 }
@@ -110,6 +111,8 @@ export async function runDiagnostics(
     deps.findPython ??
     ((next: NodeJS.ProcessEnv) =>
       findOnPath("python3", next) ?? findOnPath("python", next))
+  const findUv =
+    deps.findUv ?? ((next: NodeJS.ProcessEnv) => findOnPath("uv", next))
   const exec = deps.exec ?? defaultExec
   const version = deps.version ?? PLUGIN_VERSION
 
@@ -127,14 +130,7 @@ export async function runDiagnostics(
   ]
 
   const python = findPython(env)
-  if (python === undefined) {
-    checks.push({
-      id: "python",
-      label: "Python",
-      status: "fail",
-      details: "python3/python not found on PATH. Install Python 3.12 or 3.13.",
-    })
-  } else {
+  if (python !== undefined) {
     const result = await exec(python, ["--version"])
     checks.push({
       id: "python",
@@ -144,6 +140,18 @@ export async function runDiagnostics(
         result.code === 0
           ? `${firstLine(result.stdout || result.stderr)} (${python})`
           : `could not run ${python}: ${firstLine(result.stderr) || "unknown error"}`,
+    })
+  } else {
+    const uv = findUv(env)
+    const result = uv === undefined ? undefined : await exec(uv, ["--version"])
+    checks.push({
+      id: "python",
+      label: "Python",
+      status: result?.code === 0 ? "ok" : "fail",
+      details:
+        result?.code === 0 && uv !== undefined
+          ? `${firstLine(result.stdout || result.stderr)} (${uv}); Python is managed by uv`
+          : "python3/python and uv were not found on PATH. Install Python 3.12 or 3.13.",
     })
   }
 
