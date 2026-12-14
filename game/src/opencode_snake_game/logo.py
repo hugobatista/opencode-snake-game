@@ -10,6 +10,8 @@ _LOWER = frozenset({"▄"})
 
 
 class Logo:
+    """The OPENCODE block-letter bitmaps used by the renderer."""
+
     LETTERS: ClassVar[dict[str, list[str]]] = {
         "O": ["    ", "█▀▀█", "█__█", "▀▀▀▀"],
         "P": ["    ", "█▀▀█", "█__█", "█▀▀▀"],

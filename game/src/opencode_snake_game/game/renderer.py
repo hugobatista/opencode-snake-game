@@ -259,6 +259,8 @@ def _letter_color(name: str) -> tuple[int, int]:
 
 
 class Renderer:
+    """Pygame overlay that renders one game."""
+
     def __init__(self, cfg: GameOptions) -> None:
         self.cfg = cfg
 

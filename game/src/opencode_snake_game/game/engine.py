@@ -6,6 +6,8 @@ from opencode_snake_game.logo import CHAR_H, CHAR_W, Logo
 
 
 class Direction(StrEnum):
+    """Snake movement direction."""
+
     UP = auto()
     DOWN = auto()
     LEFT = auto()
@@ -13,6 +15,8 @@ class Direction(StrEnum):
 
 
 class GameState(StrEnum):
+    """Whether the snake is playing or dead."""
+
     PLAYING = auto()
     DEAD = auto()
 
@@ -27,6 +31,8 @@ _OPPOSITE: dict[Direction, Direction] = {
 
 @dataclass
 class Letter:
+    """One collectible OPENCODE letter on the grid."""
+
     name: str
     grid_x: int
     grid_y: int
@@ -53,6 +59,8 @@ class Letter:
 
 @dataclass
 class Snake:
+    """The snake body, direction and growth queue."""
+
     body: list[tuple[int, int]] = field(default_factory=list)
     direction: Direction = Direction.RIGHT
     _grow_pending: int = 0
@@ -124,6 +132,8 @@ _PLACEMENTS = [
 
 
 class Engine:
+    """Grid state, collisions, scoring and progressive letter spawning."""
+
     def __init__(
         self,
         grid_w: int,
