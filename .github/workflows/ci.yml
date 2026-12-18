@@ -7,7 +7,9 @@ on:
       - '**.ts'
       - 'test/**'
       - 'scripts/**'
-      - 'src/**'
+      - 'server/**'
+      - 'tui/**'
+      - 'gui/**'
       - 'package.json'
       - 'bun.lock'
       - 'bunfig.toml'
@@ -94,6 +96,51 @@ jobs:
       - name: Python type check
         working-directory: game
         run: uv run --no-sync mypy
+
+  compatibility:
+    name: min-host
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+
+      - name: Resolve host toolchain
+        id: host
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/host-bun.sh 2.6.0
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ steps.host.outputs.bun }}
+
+      - name: Record toolchain
+        env:
+          OPENCODE_VERSION: ${{ steps.host.outputs.opencode }}
+        run: |
+          echo "OpenCode $OPENCODE_VERSION / Bun $(bun --version)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install host SDK
+        env:
+          OPENCODE_VERSION: ${{ steps.host.outputs.opencode }}
+        run: bash scripts/host-sdk.sh "$OPENCODE_VERSION"
+
+      - name: Type check
+        run: bun run typecheck
+
+      - name: Run tests
+        run: bun test
+
+      - name: Build TypeScript entrypoints
+        run: bun run build:ts
 
   test:
     name: test

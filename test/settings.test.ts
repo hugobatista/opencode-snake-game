@@ -6,7 +6,7 @@ import {
   sanitizeSettings,
   settingsEnvelope,
   settingsFromEnvelope,
-} from "../src/settings"
+} from "../gui/lib/settings"
 
 describe("sanitizeSettings", () => {
   test("uses defaults for an empty value", () => {

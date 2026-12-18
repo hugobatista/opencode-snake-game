@@ -2,10 +2,10 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, describe, expect, test } from "bun:test"
-import mod, { createPlugin } from "../src/index"
-import { buildArgs, type GameChild, type ResolveResult, type SpawnFn } from "../src/game"
-import { DEFAULT_SETTINGS, type Settings } from "../src/settings"
-import type { StatusResponse } from "../src/rpc"
+import mod, { createPlugin } from "../server/index"
+import { buildArgs, type GameChild, type ResolveResult, type SpawnFn } from "../server/game"
+import { DEFAULT_SETTINGS, type Settings } from "../gui/lib/settings"
+import type { StatusResponse } from "../gui/lib/contracts"
 
 const stateRoot = mkdtempSync(join(tmpdir(), "snake-game-state-"))
 process.env.XDG_STATE_HOME = stateRoot
@@ -323,6 +323,12 @@ describe("session tracking", () => {
 })
 
 describe("settings rpc", () => {
+  test("returns the installed plugin version", async () => {
+    const harness = await init()
+    const response = (await harness.rpc.version?.({})) as { version: string }
+    expect(response.version).toMatch(/^\d+\.\d+\.\d+$/)
+  })
+
   test("returns defaults and persists a sanitized update", async () => {
     const harness = await init()
     const initial = (await harness.rpc.get?.({})) as { settings: Settings }

@@ -40,12 +40,25 @@ We just like the tool and hate waiting.*
 
 ## Requirements
 
-- **OpenCode 2.4.4 or newer.** The plugin uses the V2 plugin API.
+- **OpenCode 2.6.0 or newer.** The migrated package uses the 2.6 plugin API. The
+  Desktop settings page requires OpenCode Desktop 2.6 or newer; the server and
+  TUI parts still work on 2.6 servers.
 - **uv.** The plugin uses it to run the bundled game with Python 3.13. uv can
   download a managed Python when none is installed.
 - **Linux with X11 or XWayland, or macOS.** Windows is not supported (the
   renderer has no transparent-window backend).
 - **Bun** for development only.
+
+### Compatibility
+
+| OpenCode | Package | Desktop GUI |
+|---|---|---|
+| `< 2.6.0` | `opencode-snake-game@0.1.0` (frozen legacy release) | Vite/Solid `.cjs` bundle |
+| `>= 2.6.0` | `opencode-snake-game@0.2.0` | zero-build Psychoscript `gui/plugin.toml` |
+
+There is no dual GUI in one package version: pin `opencode-snake-game@0.1.0`
+when you still run OpenCode `< 2.6.0`. The migrated line requires OpenCode
+`>= 2.6.0`.
 
 ## Install
 
@@ -89,7 +102,32 @@ Press `ESC` to quit early. If the game does not open, run `/snake-game` →
 Open **Settings → Snake game**, or **Snake game settings** in the command
 palette. The page edits the same server-stored settings as `/snake-game`, with
 **Play now**, **Stop**, **Run diagnostics** and a debug log section. Changes in
-either surface apply live to the other. The plugin version is shown in About.
+either surface apply live to the other. The plugin version is shown in About
+and is read from the server over RPC.
+
+The Desktop GUI is a zero-build Psychoscript folder (`gui/`), loaded by the
+local OpenCode sidecar. A plugin installed only on a remote server still
+provides the server and TUI parts, but that remote server does not provide a
+Desktop GUI; install the package in the local sidecar's plugin configuration to
+use **Settings → Snake game**.
+
+#### Permissions and trust
+
+`gui/plugin.toml` requests one capability:
+
+- **`server-write`** — lets the GUI call the server RPCs with
+  `Server.RpcAsync`: reading/saving/resetting settings, reading the plugin
+  version and status, Play/Stop, diagnostics, and debug log info/clear.
+
+Before the plugin runs for the first time, OpenCode Desktop asks you to enable
+it and lists the manifest folder's provenance and the capabilities above. The
+approval is tied to the SHA-256 hash of the files in `gui/`; editing or
+reinstalling the GUI asks again. Disable the GUI without uninstalling the
+package with **Settings → Extensions → Plugins**, or remove the package with
+`opencode plugin remove opencode-snake-game`.
+
+See [docs/desktop.md](docs/desktop.md) for the GUI architecture, trust flow and
+remote-server behaviour.
 
 ## Settings
 
@@ -177,6 +215,22 @@ game if the server dies, and it enforces a maximum lifetime as a last resort.
   opens. Click a visible game element to focus it again.
 - **Two servers.** Only one game runs; the second exits immediately by design.
 
+## Upgrading from `opencode-snake-game@0.1.0` (OpenCode 2.5)
+
+Version `0.2.0` replaces the legacy Vite/Solid Desktop bundle with the
+zero-build Psychoscript GUI in `gui/`. It is a breaking GUI change and requires
+OpenCode `>= 2.6.0`; keep `opencode-snake-game@0.1.0` pinned on older hosts.
+Server settings and the TUI keep the same storage format.
+
+OpenCode's background service caches package entrypoints from `package.json` at
+startup. After installing a release that changes `exports` or the GUI target
+(notably legacy `dist/gui-experimental.cjs` → `gui/plugin.toml`), restart the
+service with `opencode service restart` (or stop and start the service or
+Desktop app), not only the Desktop window. Otherwise the cached service keeps
+resolving the old bundle and logs `Unsupported ./gui-experimental target` or
+`ignoring invalid ./gui-experimental export` pointing at
+`dist/gui-experimental.cjs`. A fresh service process is the reliable check.
+
 ## Upgrading from `opensnake` (the old V1 project)
 
 The old `opensnake` PyPI project and GitHub repository are deprecated. They
@@ -207,12 +261,13 @@ uv tool uninstall opencode-snake-game
 
 ```sh
 bun install
-bun run typecheck
+bun run typecheck        # server/TUI/root and gui/ programs
 bun test
-bun run build            # dist + GUI + dist/python wheel; requires uv
-bun run build:ts         # TypeScript/GUI only, no uv
+bun run build            # dist + dist/python wheel + declarations; requires uv
+bun run build:ts         # server/TUI/RPC + declarations only, no uv
 bun run check:package
 bun run check:tarball
+bun run sync:versions --check
 ```
 
 Game (Python):
@@ -227,21 +282,48 @@ uv run opencode-snake-game --opacity 0.9 --tick-ms 60
 
 Local plugin development: build, add the absolute repository directory to
 `opencode.json(c)`, and reload. A local directory with `name` and `exports`
-resolves `.` (server) and `./tui`. Point **Game command** in `/snake-game` at
+resolves `.` (server), `./tui` and `./gui-experimental` (`gui/plugin.toml`).
+The GUI is source-only: there is no Vite or GUI bundle step. For Desktop work,
+use OpenCode Desktop 2.6+ with `--plugin-dir gui --plugin-hot` (or reload from
+**Settings → Extensions → Plugins**), and restart the background service after
+changing `package.json` exports. Point **Game command** in `/snake-game` at
 `game/.venv/bin/opencode-snake-game` when the game is not on PATH.
 
-- `src/index.ts` — server: event tracking, process lifecycle, RPC handlers.
-- `src/settings.ts` — defaults, validation and clamping.
-- `src/game.ts` — executable resolution, CLI arguments and `GameManager`.
-- `src/diagnostics.ts` — Python, executable, display and plugin checks.
-- `src/tui.ts` — `/snake-game` settings editor and manual controls.
-- `src/gui.tsx` + `src/settings-page.tsx` — Desktop settings page.
-- `src/settings-client.ts` — shared settings sync used by the TUI and Desktop.
-- `src/debug.ts` + `src/debug-rpc.ts` + `src/debug-client.ts` — capped per-user debug log.
-- `src/debug-section.tsx` — Desktop Debug section.
+### Source layout and shared pure kernel
+
+OpenCode Desktop loads the GUI from the folder containing `gui/plugin.toml` and
+only lets it import files inside that folder (plus `@opencode/plugin`,
+`@opencode/ui` and documented runtime helpers). Pure logic shared by the GUI,
+server and TUI therefore lives in `gui/lib/` as the single source:
+
+- `gui/plugin.toml` — manifest (id `snake-game`, contract `1.21`, capability
+  `server-write`), version synced with `package.json`.
+- `gui/init.tsx` — Psychoscript window half: settings page, command, RPC and
+  event adapters, editor echo guards and memoized rendering.
+- `gui/lib/settings.ts` — defaults, validation, limits and envelope helpers.
+- `gui/lib/contracts.ts` — pure RPC schemas/IDs/types for control and debug.
+- `gui/lib/rpc.ts`, `gui/lib/parse.ts`, `gui/lib/format.ts`,
+  `gui/lib/settings-sync.ts` — pure response/event parsing, formatting and
+  transport-agnostic sync state.
+- `gui/lib/` is pure: relative imports only, no Node/Bun, DOM, `@opencode/*`,
+  `solid-js`, `effect` or `@opencode/client`; `test/gui-lib.test.ts` enforces
+  this.
+- `server/index.ts` — server: event tracking, process lifecycle, RPC handlers.
+- `server/rpc.ts` and `server/debug-rpc.ts` — host `Rpc.define(...)` bindings
+  over `gui/lib/contracts.ts`; the package export `./rpc` is `server/rpc.ts`.
+- `server/game.ts` — executable resolution, CLI arguments and `GameManager`.
+- `server/diagnostics.ts` — Python, executable, display and plugin checks.
+- `server/debug.ts` — capped per-user debug log.
+- `server/version.ts` — installed version from `package.json` for server/TUI.
+- `tui/index.ts` — `/snake-game` settings editor and manual controls.
+- `tui/rpc.ts` — the TUI's own `Rpc.define(...)` binding of the pure contract.
 - `game/src/opencode_snake_game/` — engine, renderer, CLI and single-instance lock.
 - `scripts/` — build, version sync and host-toolchain helpers.
 - `dist/python/` — bundled game wheel and constraints generated by `bun run build`.
+
+The server and TUI import the shared pure files in `gui/lib/` directly; the
+GUI never imports server/TUI code. The package checks validate the zero-build
+folder, version sync, exports and tarball.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the release checklist.
 

@@ -1,8 +1,16 @@
 // Build the npm entrypoints into a staging directory, then swap it into
 // `dist` in one rename. The running plugin service watches `dist`; deleting it
 // in place would make it observe missing entrypoints for the whole build.
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs"
-import { join } from "node:path"
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
+import { join, relative } from "node:path"
 
 const root = join(import.meta.dir, "..")
 const dist = join(root, "dist")
@@ -14,39 +22,49 @@ if (!existsSync(dist) && existsSync(previous)) renameSync(previous, dist)
 
 rmSync(staging, { recursive: true, force: true })
 
-const result = await Bun.build({
-  entrypoints: ["src/index.ts", "src/tui.ts", "src/rpc.ts"],
-  outdir: staging,
-  target: "bun",
-  format: "esm",
-  sourcemap: "external",
-  // The plugin SDK, the TUI runtime and the GUI runtime are host-provided.
-  external: [
-    "@opencode/plugin",
-    "@opencode/plugin/rpc",
-    "@opencode/plugin/tui",
-    "@opencode/plugin/tui/context",
-    "@opencode/plugin/gui",
-    "@opencode/theme",
-    "@opentui/core",
-    "@opentui/solid",
-    "solid-js",
-  ],
-})
+const entries = [
+  { entrypoint: "server/index.ts", name: "index.js" },
+  { entrypoint: "tui/index.ts", name: "tui.js" },
+  { entrypoint: "server/rpc.ts", name: "rpc.js" },
+] as const
 
-for (const log of result.logs) {
-  if (log.level === "error") console.error(log.message)
-}
-if (!result.success) {
-  console.error("bun build failed")
-  process.exit(1)
+for (const entry of entries) {
+  const result = await Bun.build({
+    entrypoints: [entry.entrypoint],
+    outdir: staging,
+    target: "bun",
+    format: "esm",
+    sourcemap: "external",
+    naming: { entry: entry.name, chunk: "chunk-[hash].[ext]" },
+    // The plugin SDK and the TUI runtime are host-provided.
+    external: [
+      "@opencode/plugin",
+      "@opencode/plugin/rpc",
+      "@opencode/plugin/tui",
+      "@opencode/plugin/tui/context",
+      "@opencode/theme",
+      "@opentui/core",
+      "@opentui/solid",
+      "solid-js",
+    ],
+  })
+
+  for (const log of result.logs) {
+    if (log.level === "error") console.error(log.message)
+  }
+  if (!result.success) {
+    console.error(`bun build failed for ${entry.entrypoint}`)
+    process.exit(1)
+  }
 }
 
-// Run the TypeScript entry directly: `tsc` on PATH depends on node_modules/.bin
-// and resolves to a .cmd shim on Windows, which spawn cannot execute.
+// Declarations are compiled from server/, tui/ and gui/lib/. The public files
+// are flattened back to dist/index.d.ts, dist/tui.d.ts and dist/rpc.d.ts while
+// shared pure declarations live in dist/lib/ so published types resolve.
+const dtsStaging = join(staging, ".dts")
 const tsc = join(root, "node_modules", "typescript", "lib", "tsc.js")
 const proc = Bun.spawnSync(
-  [process.execPath, tsc, "-p", "tsconfig.build.json", "--outDir", staging],
+  [process.execPath, tsc, "-p", "tsconfig.build.json", "--outDir", dtsStaging],
   { cwd: root, stdio: ["ignore", "inherit", "inherit"] },
 )
 if (proc.exitCode !== 0) {
@@ -54,19 +72,49 @@ if (proc.exitCode !== 0) {
   process.exit(1)
 }
 
-// Vite reads vite.config.ts, compiles the Solid JSX, and writes the single
-// gui-experimental.cjs bundle into staging. The preset keeps the host modules
-// external and does not empty the directory, so the Bun outputs survive.
-const vite = join(root, "node_modules", "vite", "bin", "vite.js")
-const gui = Bun.spawnSync([process.execPath, vite, "build"], {
-  cwd: root,
-  stdio: ["ignore", "inherit", "inherit"],
-  env: { ...process.env, OPENCODE_SNAKE_GAME_DIST: staging },
-})
-if (gui.exitCode !== 0) {
-  console.error("vite build failed")
+function declarationFiles(dir: string): string[] {
+  const files: string[] = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) files.push(...declarationFiles(full))
+    else if (entry.isFile() && entry.name.endsWith(".d.ts")) files.push(full)
+  }
+  return files
+}
+
+function copyDeclaration(source: string, target: string, rewriteShared: boolean): void {
+  mkdirSync(join(target, ".."), { recursive: true })
+  let text = readFileSync(source, "utf8")
+  if (rewriteShared) {
+    text = text.replace(
+      /(["'])(?:\.\.\/)+gui\/lib\/([^"']+)\1/g,
+      "$1./lib/$2$1",
+    )
+  }
+  writeFileSync(target, text)
+}
+
+const dtsServer = join(dtsStaging, "server")
+for (const file of declarationFiles(dtsServer)) {
+  const rel = relative(dtsServer, file)
+  copyDeclaration(file, join(staging, rel), true)
+}
+
+const dtsTui = join(dtsStaging, "tui")
+const tuiIndex = join(dtsTui, "index.d.ts")
+if (!existsSync(tuiIndex)) {
+  console.error("missing tui/index.d.ts declaration output")
   process.exit(1)
 }
+copyDeclaration(tuiIndex, join(staging, "tui.d.ts"), true)
+
+const dtsShared = join(dtsStaging, "gui", "lib")
+for (const file of declarationFiles(dtsShared)) {
+  const rel = relative(dtsShared, file)
+  copyDeclaration(file, join(staging, "lib", rel), false)
+}
+
+rmSync(dtsStaging, { recursive: true, force: true })
 
 if (!tsOnly) {
   const pythonDir = join(staging, "python")
@@ -134,6 +182,6 @@ rmSync(previous, { recursive: true, force: true })
 
 console.log(
   tsOnly
-    ? "built dist/index.js + dist/tui.js + dist/rpc.js + dist/gui-experimental.cjs + declarations"
-    : "built dist/index.js + dist/tui.js + dist/rpc.js + dist/gui-experimental.cjs + dist/python + declarations",
+    ? "built dist/index.js + dist/tui.js + dist/rpc.js + declarations (GUI is source-only in gui/)"
+    : "built dist/index.js + dist/tui.js + dist/rpc.js + dist/python + declarations (GUI is source-only in gui/)",
 )

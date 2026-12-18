@@ -1,6 +1,6 @@
 [project]
 name = "opencode-snake-game"
-version = "0.1.0"
+version = "0.2.0"
 description = "Transparent overlay snake game that plays while OpenCode is processing"
 readme = "README.md"
 license = "MIT"

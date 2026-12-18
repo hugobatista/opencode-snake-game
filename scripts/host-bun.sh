@@ -2,6 +2,7 @@
 set -euo pipefail
 
 repo="${OPENCODE_REPO:-sst/opencode}"
+requested="${1:-}"
 
 # The repo also publishes companion packages (`process-daemon-v…`,
 # `cli-rs-v…`), which can become the newest release. Scan stable releases and
@@ -16,9 +17,10 @@ pkg=""
 tried=0
 while IFS= read -r candidate; do
   [[ "$candidate" =~ ^([A-Za-z0-9][A-Za-z0-9._-]*-)?v?([0-9]+\.[0-9]+\.[0-9]+)$ ]] || continue
+  extracted="${BASH_REMATCH[2]}"
+  if [ -n "$requested" ] && [ "$extracted" != "$requested" ]; then continue; fi
   tried=$((tried + 1))
   if (( tried > 10 )); then break; fi
-  extracted="${BASH_REMATCH[2]}"
   if body=$(curl -fsSL --retry 3 --max-time 30 --max-filesize 1048576 "https://raw.githubusercontent.com/$repo/$candidate/package.json"); then
     pkg_version=$(jq -er '.version // empty' <<<"$body" 2>/dev/null) || continue
     if [ "$pkg_version" = "$extracted" ]; then

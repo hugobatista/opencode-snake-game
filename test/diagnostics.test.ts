@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
-import { runDiagnostics, type ExecResult } from "../src/diagnostics"
-import { DEFAULT_SETTINGS } from "../src/settings"
-import type { ResolveResult } from "../src/game"
+import { runDiagnostics, type ExecResult } from "../server/diagnostics"
+import { DEFAULT_SETTINGS } from "../gui/lib/settings"
+import type { ResolveResult } from "../server/game"
 
 const GAME: ResolveResult = {
   ok: true,

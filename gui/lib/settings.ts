@@ -24,6 +24,16 @@ export const DEFAULT_SETTINGS: Settings = {
   debug: false,
 }
 
+export const SETTINGS_LIMITS = {
+  opacity: { min: 0.05, max: 1, integer: false },
+  tickMs: { min: 20, max: 2_000, integer: true },
+  cellSize: { min: 8, max: 128, integer: true },
+  initialLetters: { min: 0, max: 500, integer: true },
+  letterCount: { min: 1, max: 500, integer: true },
+  spawnIntervalMs: { min: 250, max: 60_000, integer: true },
+  timeoutSeconds: { min: 5, max: 3_600, integer: true },
+} as const
+
 function booleanOr(value: unknown, fallback: boolean): boolean {
   return typeof value === "boolean" ? value : fallback
 }
@@ -57,26 +67,37 @@ export function sanitizeSettings(value: unknown): Settings {
   const letterCount = numberOr(
     record.letterCount,
     DEFAULT_SETTINGS.letterCount,
-    1,
-    500,
+    SETTINGS_LIMITS.letterCount.min,
+    SETTINGS_LIMITS.letterCount.max,
     true,
   )
   const initialLetters = numberOr(
     record.initialLetters,
     DEFAULT_SETTINGS.initialLetters,
-    0,
-    500,
+    SETTINGS_LIMITS.initialLetters.min,
+    SETTINGS_LIMITS.initialLetters.max,
     true,
   )
   return {
     enabled: booleanOr(record.enabled, DEFAULT_SETTINGS.enabled),
-    opacity: numberOr(record.opacity, DEFAULT_SETTINGS.opacity, 0.05, 1),
-    tickMs: numberOr(record.tickMs, DEFAULT_SETTINGS.tickMs, 20, 2_000, true),
+    opacity: numberOr(
+      record.opacity,
+      DEFAULT_SETTINGS.opacity,
+      SETTINGS_LIMITS.opacity.min,
+      SETTINGS_LIMITS.opacity.max,
+    ),
+    tickMs: numberOr(
+      record.tickMs,
+      DEFAULT_SETTINGS.tickMs,
+      SETTINGS_LIMITS.tickMs.min,
+      SETTINGS_LIMITS.tickMs.max,
+      true,
+    ),
     cellSize: numberOr(
       record.cellSize,
       DEFAULT_SETTINGS.cellSize,
-      8,
-      128,
+      SETTINGS_LIMITS.cellSize.min,
+      SETTINGS_LIMITS.cellSize.max,
       true,
     ),
     initialLetters: Math.min(initialLetters, letterCount),
@@ -84,15 +105,15 @@ export function sanitizeSettings(value: unknown): Settings {
     spawnIntervalMs: numberOr(
       record.spawnIntervalMs,
       DEFAULT_SETTINGS.spawnIntervalMs,
-      250,
-      60_000,
+      SETTINGS_LIMITS.spawnIntervalMs.min,
+      SETTINGS_LIMITS.spawnIntervalMs.max,
       true,
     ),
     timeoutSeconds: numberOr(
       record.timeoutSeconds,
       DEFAULT_SETTINGS.timeoutSeconds,
-      5,
-      3_600,
+      SETTINGS_LIMITS.timeoutSeconds.min,
+      SETTINGS_LIMITS.timeoutSeconds.max,
       true,
     ),
     command: stringOr(record.command, DEFAULT_SETTINGS.command).trim().slice(
@@ -115,6 +136,21 @@ export function settingsEnvelope(settings: Settings): {
   settings: Settings
 } {
   return { settings }
+}
+
+export function settingsEqual(left: Settings, right: Settings): boolean {
+  return (
+    left.enabled === right.enabled &&
+    left.opacity === right.opacity &&
+    left.tickMs === right.tickMs &&
+    left.cellSize === right.cellSize &&
+    left.initialLetters === right.initialLetters &&
+    left.letterCount === right.letterCount &&
+    left.spawnIntervalMs === right.spawnIntervalMs &&
+    left.timeoutSeconds === right.timeoutSeconds &&
+    left.command === right.command &&
+    left.debug === right.debug
+  )
 }
 
 export function onOff(value: boolean): string {
