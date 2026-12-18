@@ -10,13 +10,14 @@ import {
   type ResolveResult,
   type SpawnFn,
 } from "./game"
-import { SnakeGameRpc, type StatusResponse } from "./rpc"
+import { SnakeGameRpc } from "./rpc"
+import type { StatusResponse } from "../gui/lib/contracts"
 import {
   DEFAULT_SETTINGS,
   sanitizeSettings,
   settingsEnvelope,
   type Settings,
-} from "./settings"
+} from "../gui/lib/settings"
 import { PLUGIN_VERSION } from "./version"
 
 const SETTINGS_KEY = "settings"
@@ -215,6 +216,8 @@ export function createPlugin(deps: PluginDeps = {}) {
           log("debug", "settings reset")
           return settingsEnvelope(settings)
         },
+
+        version: async () => ({ version: PLUGIN_VERSION }),
 
         status: async () => status(),
 

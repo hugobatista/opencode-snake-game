@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
-import tui from "../src/tui"
-import { DEFAULT_SETTINGS, type Settings } from "../src/settings"
-import type { StatusResponse } from "../src/rpc"
+import tui from "../tui/index"
+import { DEFAULT_SETTINGS, type Settings } from "../gui/lib/settings"
+import type { StatusResponse } from "../gui/lib/contracts"
 
 type Layer = {
   mode?: string

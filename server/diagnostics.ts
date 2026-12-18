@@ -1,22 +1,18 @@
 import { execFile } from "node:child_process"
 import { debugPath, debugSize } from "./debug"
+import type {
+  DiagnosticCheck,
+  Diagnostics,
+} from "../gui/lib/contracts"
 import { findOnPath, resolveBinary, type ResolveResult } from "./game"
-import type { Settings } from "./settings"
+import type { Settings } from "../gui/lib/settings"
 import { PLUGIN_VERSION } from "./version"
 
-export type CheckStatus = "ok" | "warn" | "fail"
-
-export type DiagnosticCheck = {
-  id: string
-  label: string
-  status: CheckStatus
-  details: string
-}
-
-export type Diagnostics = {
-  ok: boolean
-  checks: DiagnosticCheck[]
-}
+export type {
+  CheckStatus,
+  DiagnosticCheck,
+  Diagnostics,
+} from "../gui/lib/contracts"
 
 export type ExecResult = {
   code: number

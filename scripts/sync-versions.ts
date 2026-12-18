@@ -24,6 +24,7 @@ if (version === undefined || !/^\d+\.\d+\.\d+$/.test(version)) {
 
 const pyprojectPath = join(root, "game", "pyproject.toml")
 const initPath = join(root, "game", "src", "opencode_snake_game", "__init__.py")
+const manifestPath = join(root, "gui", "plugin.toml")
 
 if (check) {
   const pyproject = readFileSync(pyprojectPath, "utf8")
@@ -37,6 +38,11 @@ if (check) {
     fail(
       `game/src/opencode_snake_game/__init__.py has ${String(constant)}, expected ${version}`,
     )
+  }
+  const manifest = readFileSync(manifestPath, "utf8")
+  const manifestVersion = /^version = "([^"]+)"/m.exec(manifest)?.[1]
+  if (manifestVersion !== version) {
+    fail(`gui/plugin.toml has ${String(manifestVersion)}, expected ${version}`)
   }
   console.log(`sync-versions ok · ${version}`)
   process.exit(0)
@@ -52,6 +58,12 @@ const init = readFileSync(initPath, "utf8")
 writeFileSync(
   initPath,
   init.replace(/__version__ = "[^"]+"/, `__version__ = "${version}"`),
+)
+
+const manifest = readFileSync(manifestPath, "utf8")
+writeFileSync(
+  manifestPath,
+  manifest.replace(/^version = "[^"]+"/m, `version = "${version}"`),
 )
 
 console.log(`sync-versions wrote ${version}`)

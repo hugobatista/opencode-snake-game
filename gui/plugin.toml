@@ -1,0 +1,8 @@
+#:schema ../node_modules/@opencode/plugin/gui-experimental/plugin.schema.json
+id = "snake-game"
+name = "Snake game"
+version = "0.2.0"
+contract = "1.21"
+description = "Configure the transparent snake game overlay from OpenCode Desktop."
+entry = "init.tsx"
+capabilities = ["server-write"]

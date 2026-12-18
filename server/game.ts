@@ -6,7 +6,7 @@ import {
 } from "node:fs"
 import { basename, delimiter, dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import type { Settings } from "./settings"
+import type { Settings } from "../gui/lib/settings"
 import { PLUGIN_VERSION } from "./version"
 
 export type BinarySource = "configured" | "path" | "wheel" | "pypi"

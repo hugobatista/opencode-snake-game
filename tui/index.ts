@@ -1,14 +1,14 @@
 import { Plugin } from "@opencode/plugin/tui"
 import type { Context } from "@opencode/plugin/tui/context"
-import { SnakeGameRpc, type StatusResponse } from "./rpc"
-import type { Diagnostics } from "./diagnostics"
+import { SnakeGameRpc } from "./rpc"
+import type { Diagnostics, StatusResponse } from "../gui/lib/contracts"
 import {
   formatSeconds,
   onOff,
   sanitizeSettings,
   settingsFromEnvelope,
   type Settings,
-} from "./settings"
+} from "../gui/lib/settings"
 
 type Choice =
   | "enabled"

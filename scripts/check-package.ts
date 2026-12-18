@@ -1,7 +1,7 @@
 /**
  * Package smoke check, run after `bun run build`.
- * Verifies that every export points at a file and that the desktop bundle only
- * requires modules the app provides.
+ * Verifies that every export points at a file, the GUI is a zero-build
+ * Psychoscript folder and the server/TUI artefacts and bundled wheel survive.
  */
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs"
 import { join } from "node:path"
@@ -10,6 +10,9 @@ const root = join(import.meta.dir, "..")
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
   version?: string
   exports?: Record<string, unknown>
+  dependencies?: Record<string, string>
+  devDependencies?: Record<string, string>
+  peerDependencies?: Record<string, string>
 }
 
 function fail(message: string): never {
@@ -37,6 +40,21 @@ for (const [name, entry] of Object.entries(pkg.exports ?? {})) {
   }
 }
 
+if (fileOf(pkg.exports?.["./gui-experimental"]) !== "./gui/plugin.toml") {
+  fail('export "./gui-experimental" must point at ./gui/plugin.toml')
+}
+if (existsSync(join(root, "dist", "gui-experimental.cjs"))) {
+  fail("legacy bundle dist/gui-experimental.cjs must not be built")
+}
+if (existsSync(join(root, "vite.config.ts"))) {
+  fail("legacy vite.config.ts must not be present")
+}
+for (const deps of [pkg.dependencies, pkg.devDependencies, pkg.peerDependencies]) {
+  for (const name of ["vite", "vite-plugin-solid"]) {
+    if (deps !== undefined && name in deps) fail(`legacy GUI dependency still present: ${name}`)
+  }
+}
+
 for (const file of [
   "dist/index.js",
   "dist/index.d.ts",
@@ -44,13 +62,43 @@ for (const file of [
   "dist/tui.d.ts",
   "dist/rpc.js",
   "dist/rpc.d.ts",
-  "dist/gui-experimental.cjs",
+  "dist/lib/contracts.d.ts",
+  "dist/lib/settings.d.ts",
+  "gui/plugin.toml",
+  "gui/init.tsx",
+  "gui/tsconfig.json",
 ]) {
   if (!existsSync(join(root, file))) fail(`missing ${file}`)
 }
 
 const version = pkg.version
 if (version === undefined) fail("package.json has no version")
+const manifest = readFileSync(join(root, "gui", "plugin.toml"), "utf8")
+const manifestVersion = /^version = "([^"]+)"/m.exec(manifest)?.[1]
+if (manifestVersion !== version) {
+  fail(
+    `gui/plugin.toml version ${String(manifestVersion)} does not match package.json ${version}`,
+  )
+}
+const entry = /^entry = "([^"]+)"/m.exec(manifest)?.[1]
+if (entry === undefined || !existsSync(join(root, "gui", entry))) {
+  fail(`gui/plugin.toml entry is missing: ${String(entry)}`)
+}
+const entrySource = readFileSync(join(root, "gui", entry), "utf8")
+if (!/module\.exports\s*=\s*plugin\.defineWindow\s*\(/.test(entrySource)) {
+  fail("GUI entry must assign plugin.defineWindow(...) to module.exports")
+}
+if (/^\s*export\s+(?:default|\{|const|let|var|function|class)\b/m.test(entrySource)) {
+  fail("GUI entry must not use ESM exports; the host reads module.exports directly")
+}
+if (!/^capabilities = \[[^\]]*"server-write"[^\]]*\]/m.test(manifest)) {
+  fail('gui/plugin.toml must declare capabilities = ["server-write"]')
+}
+const contract = /^contract = "([^"]+)"/m.exec(manifest)?.[1]
+if (contract === undefined || !/^\d+\.\d+$/.test(contract)) {
+  fail(`gui/plugin.toml has invalid contract: ${String(contract)}`)
+}
+
 const pythonDir = join(root, "dist", "python")
 const wheels = existsSync(pythonDir)
   ? readdirSync(pythonDir).filter((file) => file.endsWith(".whl"))
@@ -68,38 +116,6 @@ if (!existsSync(join(pythonDir, "constraints.txt"))) {
   fail("missing dist/python/constraints.txt")
 }
 
-const gui = readFileSync(join(root, "dist", "gui-experimental.cjs"), "utf8")
-if (/\bimport\s*\(/.test(gui)) fail("the GUI bundle contains a dynamic import")
-
-const required = new Set<string>()
-for (const match of gui.matchAll(/require\("([^"]+)"\)/g)) {
-  const name = match[1]
-  if (name !== undefined) required.add(name)
-}
-
-const allowed = new Set([
-  "effect",
-  "solid-js",
-  "solid-js/web",
-  "solid-js/store",
-  "@opencode/plugin/gui",
-  "@opencode/plugin/gui/main",
-  "@opencode/plugin/gui/file",
-  "@opencode/plugin/gui/review",
-  "@opencode/plugin/gui/browser",
-  "@opencode/plugin/rpc",
-  "@opencode/client",
-  "@opencode/client/solid",
-])
-for (const name of required) {
-  if (!allowed.has(name)) {
-    fail(`the GUI bundle requires a module the app does not provide: ${name}`)
-  }
-  if (name.startsWith("bun:") || name.startsWith("node:")) {
-    fail(`the GUI bundle requires a Node/Bun module: ${name}`)
-  }
-}
-
 console.log(
-  `check:package ok · ${Object.keys(pkg.exports ?? {}).length} exports · wheel ${wheels[0]} · gui requires ${[...required].sort().join(", ")}`,
+  `check:package ok · ${Object.keys(pkg.exports ?? {}).length} exports · version ${version} · contract ${contract} · gui/plugin.toml · wheel ${wheels[0]}`,
 )

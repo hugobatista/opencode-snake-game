@@ -22,11 +22,13 @@ duplicated.
 
 ## Prerequisites
 
+- **OpenCode 2.6.0 or newer** for the migrated plugin (Desktop 2.6+ for the GUI).
 - **Bun** (see [bun.sh](https://bun.sh)).
 - **uv** and Python 3.12 for the game.
 
-CI reads the Bun version embedded in the latest stable OpenCode release.
-`bun run check:host` compares your local Bun with the host.
+CI reads the Bun version embedded in the latest stable OpenCode release and
+also runs a minimum-host job on 2.6.0. `bun run check:host` compares your local
+Bun with the latest host.
 
 ## Getting started
 
@@ -46,17 +48,34 @@ CI reads the Bun version embedded in the latest stable OpenCode release.
 ## Plugin-specific notes
 
 - There is no configuration file. Settings live in `ctx.storage` and are edited
-  in `/snake-game`; do not add a second source of truth.
-- Keep `buildArgs` in `src/game.ts` in sync with the options in
+  in `/snake-game` and **Settings → Snake game**; do not add a second source of
+  truth.
+- The Desktop GUI is zero-build Psychoscript in `gui/`; server and TUI keep
+  normal host modules under `server/` and `tui/`. Do not reintroduce Vite,
+  Solid GUI code or a dual 2.5 `.cjs` bundle.
+- The GUI entry must assign the half to CommonJS `module.exports`
+  (`module.exports = plugin.defineWindow(...)`). The host reads `__half` from
+  `module.exports` directly; an ESM `export default` is lowered to
+  `exports.default` and fails plugin startup. Local modules may use ESM imports
+  and named exports.
+- Pure logic shared by GUI, server and TUI lives in `gui/lib/` (Strategy A,
+  single source). Keep it free of Node/Bun, DOM, npm, `@opencode/*`,
+  `solid-js`, `effect` and `@opencode/client`; only relative imports inside the
+  GUI folder are allowed. Host-bound `Rpc.define(...)` calls stay in
+  `server/rpc.ts`, `server/debug-rpc.ts` and `tui/rpc.ts`.
+- Keep `buildArgs` in `server/game.ts` in sync with the options in
   `game/src/opencode_snake_game/cli.py`.
 - A missing game executable, an unsupported platform or a failed spawn must be
   reported, never thrown. OpenCode must keep working.
 - The plugin has TUI and Desktop UI: change both surfaces together and test the
-  shared settings round-trip in each direction.
+  shared settings round-trip in each direction. Settings ranges live in
+  `gui/lib/settings.ts` and must stay aligned with the TUI prompts.
 - Session events are the product: test the subagent path and the
   `session.status` fallback when changing the lifecycle.
 - The renderer is platform-specific. Say which display server, compositor and
   OpenCode version you tested in the PR.
+- Any new `gui/plugin.toml` capability must be documented in README (what it
+  grants, why it is needed, trust-prompt hash re-approval and how to disable).
 
 ## Pre-release checklist
 
@@ -71,8 +90,10 @@ bun run scripts/sync-versions.ts --check
 cd game && uv run pytest && uv run mypy && uv run ruff format --check .
 ```
 
-Inspect the pack list (`dist/`, the `dist/python` wheel and constraints,
-`README.md`, `LICENSE` only). Scan for secrets before `npm publish`.
+Inspect the pack list (`dist/`, `gui/`, the `dist/python` wheel and
+constraints, `README.md`, `LICENSE`). `package.json`, `gui/plugin.toml`,
+`game/pyproject.toml` and `__version__` must share the same version. Scan for
+secrets before `npm publish`.
 
 To test the bundled wheel exactly as the plugin runs it:
 

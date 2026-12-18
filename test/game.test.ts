@@ -7,8 +7,8 @@ import {
   resolveBinary,
   type GameChild,
   type SpawnFn,
-} from "../src/game"
-import { DEFAULT_SETTINGS } from "../src/settings"
+} from "../server/game"
+import { DEFAULT_SETTINGS } from "../gui/lib/settings"
 
 type FakeChild = GameChild & {
   killed: Array<NodeJS.Signals | undefined>

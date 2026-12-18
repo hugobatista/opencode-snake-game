@@ -66,6 +66,20 @@ if (![...published].some((path) => path.startsWith("dist/python/") && path.endsW
 if (!published.has("dist/python/constraints.txt")) {
   fail("the Python constraints file is missing from the tarball")
 }
+if (!published.has("gui/plugin.toml")) {
+  fail("the Psychoscript manifest gui/plugin.toml is missing from the tarball")
+}
+for (const file of [
+  "gui/init.tsx",
+  "gui/tsconfig.json",
+  "gui/lib/settings.ts",
+  "gui/lib/contracts.ts",
+]) {
+  if (!published.has(file)) fail(`${file} is missing from the tarball`)
+}
+if (published.has("dist/gui-experimental.cjs")) {
+  fail("the legacy GUI bundle dist/gui-experimental.cjs is in the tarball")
+}
 
 console.log(
   `check:tarball ok · ${published.size} files · ${Object.keys(pkg.exports ?? {}).length} exports`,
