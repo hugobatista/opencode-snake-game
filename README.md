@@ -54,7 +54,7 @@ We just like the tool and hate waiting.*
 | OpenCode | Package | Desktop GUI |
 |---|---|---|
 | `< 2.6.0` | `opencode-snake-game@0.1.0` (frozen legacy release) | Vite/Solid `.cjs` bundle |
-| `>= 2.6.0` | `opencode-snake-game@0.2.0` | zero-build Psychoscript `gui/plugin.toml` |
+| `>= 2.6.0` | `opencode-snake-game@0.2.2` | zero-build Psychoscript `gui/plugin.toml` |
 
 There is no dual GUI in one package version: pin `opencode-snake-game@0.1.0`
 when you still run OpenCode `< 2.6.0`. The migrated line requires OpenCode

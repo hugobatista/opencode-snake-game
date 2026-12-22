@@ -1,6 +1,6 @@
 {
   "name": "opencode-snake-game",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "OpenCode plugin: a transparent snake game overlay while the agent works.",
   "type": "module",
   "license": "MIT",
