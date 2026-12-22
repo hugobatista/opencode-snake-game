@@ -39,38 +39,56 @@ function createContext(choices: string[], initial: Settings = DEFAULT_SETTINGS) 
   const resets: unknown[] = []
   const plays: unknown[] = []
   const stops: unknown[] = []
+  const rpcCalls: Array<{ method: string; options: unknown }> = []
 
   const client = {
-    get: async () => ({ settings: initial }),
-    status: async () => STATUS,
-    set: async (input: unknown) => {
+    get: async (_input: unknown, options: unknown) => {
+      rpcCalls.push({ method: "get", options })
+      return { settings: initial }
+    },
+    status: async (_input: unknown, options: unknown) => {
+      rpcCalls.push({ method: "status", options })
+      return STATUS
+    },
+    set: async (input: unknown, options: unknown) => {
+      rpcCalls.push({ method: "set", options })
       sets.push(input)
       return { settings: initial }
     },
-    reset: async () => {
+    reset: async (_input: unknown, options: unknown) => {
+      rpcCalls.push({ method: "reset", options })
       resets.push({})
       return { settings: initial }
     },
-    play: async () => {
+    play: async (_input: unknown, options: unknown) => {
+      rpcCalls.push({ method: "play", options })
       plays.push({})
       return { ...STATUS, running: true }
     },
-    stop: async () => {
+    stop: async (_input: unknown, options: unknown) => {
+      rpcCalls.push({ method: "stop", options })
       stops.push({})
       return STATUS
     },
-    diagnose: async () => ({
-      ok: true,
-      checks: [
-        { id: "python", label: "Python", status: "ok", details: "Python 3.13.11" },
-        { id: "game", label: "Game executable", status: "ok", details: "/fake/game (path)" },
-      ],
-    }),
-    clearDebug: async () => STATUS,
+    diagnose: async (_input: unknown, options: unknown) => {
+      rpcCalls.push({ method: "diagnose", options })
+      return {
+        ok: true,
+        checks: [
+          { id: "python", label: "Python", status: "ok", details: "Python 3.13.11" },
+          { id: "game", label: "Game executable", status: "ok", details: "/fake/game (path)" },
+        ],
+      }
+    },
+    clearDebug: async (_input: unknown, options: unknown) => {
+      rpcCalls.push({ method: "clearDebug", options })
+      return STATUS
+    },
   }
 
   const ctx = {
     client: { rpc: () => client },
+    location: { directory: "/workspace" },
     keymap: {
       layer: (factory: () => Layer) => {
         layers.push(factory)
@@ -114,6 +132,7 @@ function createContext(choices: string[], initial: Settings = DEFAULT_SETTINGS) 
     resets,
     plays,
     stops,
+    rpcCalls,
   }
 }
 
@@ -209,5 +228,34 @@ describe("settings command", () => {
     expect(version?.disabled).toBe(true)
     expect(version?.category).toBe("About")
     expect(options.at(-2)?.category).toBe("About")
+  })
+
+  test("every TUI RPC call passes the active location", async () => {
+    const harness = createContext(
+      ["play", "stop", "diagnostics", "clearDebug", "reset", "done"],
+      { ...DEFAULT_SETTINGS, enabled: true },
+    )
+    tui.setup(harness.ctx as never)
+    await commandOf(harness.layers).run?.()
+    const methods = new Set(harness.rpcCalls.map((call) => call.method))
+    expect(methods).toEqual(new Set(["get", "status", "play", "stop", "diagnose", "clearDebug"]))
+    for (const call of harness.rpcCalls) {
+      expect(call.options).toEqual({ location: { directory: "/workspace" } })
+    }
+  })
+
+  test("plain object RPC rejections show their message", async () => {
+    const harness = createContext(["done"], { ...DEFAULT_SETTINGS, enabled: false })
+    ;(harness.ctx.client as { rpc: () => unknown }).rpc = () => ({
+      get: async () => {
+        throw { type: "rpc", message: "settings unavailable" }
+      },
+      status: async () => STATUS,
+      events: { on: () => () => {} },
+    })
+    tui.setup(harness.ctx as never)
+    await commandOf(harness.layers).run?.()
+    expect(harness.alerts[0]?.message).toContain("settings unavailable")
+    expect(harness.alerts[0]?.message).not.toContain("[object Object]")
   })
 })

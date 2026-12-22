@@ -36,8 +36,21 @@ function rpcFor(ctx: Context) {
   return ctx.client.rpc(SnakeGameRpc)
 }
 
+function callOptions(ctx: Context) {
+  const directory = ctx.location?.directory
+  return directory === undefined ? {} : { location: { directory } }
+}
+
 function errorMessage(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause)
+  if (cause instanceof Error && cause.message !== "") return cause.message
+  if (cause !== null && typeof cause === "object" && "message" in cause) {
+    const message = (cause as { message?: unknown }).message
+    if (message !== undefined && message !== null) {
+      const text = String(message)
+      if (text !== "") return text
+    }
+  }
+  return String(cause)
 }
 
 async function load(
@@ -54,8 +67,8 @@ async function load(
   }
   try {
     const [envelope, status] = await Promise.all([
-      client.get({}),
-      client.status({}),
+      client.get({}, callOptions(ctx)),
+      client.status({}, callOptions(ctx)),
     ])
     return {
       client,
@@ -77,7 +90,7 @@ async function save(
   next: Settings,
 ): Promise<void> {
   try {
-    await client.set({ settings: sanitizeSettings(next) })
+    await client.set({ settings: sanitizeSettings(next) }, callOptions(ctx))
   } catch (cause) {
     ctx.ui.toast.show({
       message: `Snake game settings: ${errorMessage(cause)}`,
@@ -418,7 +431,9 @@ async function openSnakeGame(ctx: Context): Promise<void> {
       case "stop":
         try {
           const next = (
-            choice === "play" ? await client.play({}) : await client.stop({})
+            choice === "play"
+              ? await client.play({}, callOptions(ctx))
+              : await client.stop({}, callOptions(ctx))
           ) as StatusResponse
           ctx.ui.toast.show({
             message:
@@ -444,7 +459,7 @@ async function openSnakeGame(ctx: Context): Promise<void> {
         break
       case "diagnostics":
         try {
-          const result = (await client.diagnose({})) as Diagnostics
+          const result = (await client.diagnose({}, callOptions(ctx))) as Diagnostics
           await ctx.ui.dialog.alert({
             title: "Snake game diagnostics",
             message: diagnosticsMessage(result),
@@ -461,7 +476,7 @@ async function openSnakeGame(ctx: Context): Promise<void> {
         break
       case "clearDebug":
         try {
-          await client.clearDebug({})
+          await client.clearDebug({}, callOptions(ctx))
           ctx.ui.toast.show({
             message: "Snake game debug log cleared",
             variant: "success",
@@ -482,7 +497,7 @@ async function openSnakeGame(ctx: Context): Promise<void> {
         })
         if (confirmed) {
           try {
-            await client.reset({})
+            await client.reset({}, callOptions(ctx))
             ctx.ui.toast.show({
               message: "Snake game settings reset",
               variant: "success",

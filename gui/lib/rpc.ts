@@ -75,5 +75,13 @@ export function rpcOutput(response: RpcResponseLike): unknown {
 }
 
 export function errorMessage(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause)
+  if (cause instanceof Error && cause.message !== "") return cause.message
+  if (cause !== null && typeof cause === "object" && "message" in cause) {
+    const message = (cause as { message?: unknown }).message
+    if (message !== undefined && message !== null) {
+      const text = String(message)
+      if (text !== "") return text
+    }
+  }
+  return String(cause)
 }
