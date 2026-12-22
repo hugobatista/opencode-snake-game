@@ -116,6 +116,25 @@ if (!existsSync(join(pythonDir, "constraints.txt"))) {
   fail("missing dist/python/constraints.txt")
 }
 
+function guiScripts(dir: string): string[] {
+  const out: string[] = []
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name)
+    if (statSync(path).isDirectory()) out.push(...guiScripts(path))
+    else if (/\.(?:ts|tsx|js|jsx)$/.test(name)) out.push(path)
+  }
+  return out
+}
+
+for (const file of guiScripts(join(root, "gui"))) {
+  const source = readFileSync(file, "utf8")
+  if (/\bserver\s*:\s*["']\*["']|\ballServers\s*:\s*true\b/.test(source)) {
+    fail(
+      `GUI must not subscribe to or request every server (server: "*" / allServers) in ${file.slice(root.length + 1)}; omit the filter (a server-delivered plugin is pinned to its origin) and filter event.serverId`,
+    )
+  }
+}
+
 console.log(
   `check:package ok · ${Object.keys(pkg.exports ?? {}).length} exports · version ${version} · contract ${contract} · gui/plugin.toml · wheel ${wheels[0]}`,
 )
