@@ -105,11 +105,24 @@ palette. The page edits the same server-stored settings as `/snake-game`, with
 either surface apply live to the other. The plugin version is shown in About
 and is read from the server over RPC.
 
-The Desktop GUI is a zero-build Psychoscript folder (`gui/`), loaded by the
-local OpenCode sidecar. A plugin installed only on a remote server still
-provides the server and TUI parts, but that remote server does not provide a
-Desktop GUI; install the package in the local sidecar's plugin configuration to
-use **Settings → Snake game**.
+The Desktop GUI is a zero-build Psychoscript folder (`gui/`). On OpenCode
+2.6.7+ it is served by the active server: Desktop reads local-path plugins from
+its local sidecar and server-delivered plugins from the active remote
+`opencode serve` server, and OpenCode Web loads the page server's copy. On
+2.6.0 to 2.6.6 only the local sidecar loads GUI plugins.
+
+Server-delivered GUI plugins are isolated per originating server (trust,
+settings, RPC/events and sessions). A plugin from the hub/page server stays
+mounted while another server is active but is confined to the hub
+(`Sessions.Routed()` and `Servers.Current()` are `null`); install the plugin on
+each server where you want **Settings → Snake game**. Local-path plugins
+configured in Desktop's local `opencode.json(c)` keep access across the
+window's servers. The GUI never uses `{ server: "*" }` filters; the 2.6.7 host
+rejects wildcard subscriptions for server-delivered plugins.
+
+The game process runs on the **server host** that runs the plugin: a plugin
+installed on a remote/headless server starts the overlay on that server's
+display, not on the client showing the session.
 
 #### Permissions and trust
 

@@ -32,12 +32,29 @@ hash of the files in `gui/`; changing any GUI file asks again. Disable the GUI
 in **Settings → Extensions → Plugins**, or remove the package with
 `opencode plugin remove opencode-snake-game`.
 
-## Local sidecar and remote servers
+## Local sidecar, remote servers and the Web
 
-The Desktop GUI loads from the local OpenCode sidecar only. If the package is
-installed only on a remote server, that server still exposes the server and TUI
-parts, but the remote session does not get a Desktop settings page. Install the
-package in the local configuration to use the GUI locally.
+OpenCode 2.6.7+ serves the GUI from the active server: Desktop reads local-path
+plugins from its local sidecar and server-delivered plugins from the active
+remote `opencode serve` server, and OpenCode Web loads the page server's copy.
+On 2.6.0 to 2.6.6 only the local sidecar loads the GUI. Trust approval is
+requested per server and stays tied to the manifest folder's files.
+
+Server-delivered plugins are confined to their originating server: trust,
+settings, RPC/HTTP requests, sessions/servers/tabs and events stay on that
+server. The GUI never uses `{ server: "*" }` event filters (the 2.6.7 host
+rejects wildcard subscriptions for server-delivered plugins); it follows the
+origin server and filters `event.serverId`. A plugin from the hub/page server
+stays mounted while another server's session is active, but it is confined to
+the hub (`Sessions.Routed()` and `Servers.Current()` are `null`) and cannot
+read or observe the other server. Install the plugin on each server for its
+sessions; cross-server live data is not supported in 2.6.7
+(`anomalyco/opencode#74029`). Local-path plugins configured in Desktop's local
+`opencode.json(c)` keep access across the window's servers.
+
+The game process runs on the host that runs the server part. A plugin installed
+on a remote or headless server opens the overlay on that server's display, not
+on the client that shows the session.
 
 ## Shared pure kernel
 
